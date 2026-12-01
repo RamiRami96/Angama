@@ -6,6 +6,7 @@ React Native + Expo (managed), Expo Router, NativeWind, TanStack Query, React Ho
 ## Setup
 
 ```bash
+cd client
 npm install
 cp .env.example .env     # then edit if needed
 npx expo start           # press i for the iOS simulator
