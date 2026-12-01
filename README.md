@@ -1,1 +1,77 @@
-# Angama
+# äñgämä
+
+Mobile app for speaking clubs and social games (Mafia, Werewolf, board games).
+React Native + Expo (managed), Expo Router, NativeWind, TanStack Query, React Hook Form + Zod.
+
+## Setup
+
+```bash
+npm install
+cp .env.example .env     # then edit if needed
+npx expo start           # press i for the iOS simulator
+```
+
+Other commands: `npm test` (Jest), `npm run typecheck` (tsc).
+
+## Environment variables
+
+| Variable | Meaning |
+| --- | --- |
+| `EXPO_PUBLIC_API_URL` | Base URL of the Nest.js API, for example `http://localhost:3000` |
+| `EXPO_PUBLIC_USE_MOCKS` | `true` = every API function returns in-memory mock data after a short delay |
+| `EXPO_PUBLIC_MOCK_AUTOLOGIN` | `true` = in mock mode, start signed in as the demo user |
+
+Mock mode demo accounts (password `password123`):
+
+| Account | Role |
+| --- | --- |
+| `aidar@example.com` | user: going to 12 clubs, 1 pending and 1 declined application |
+| `mira@example.com` | organizer: hosts one club with 12 pending requests |
+
+Set `EXPO_PUBLIC_MOCK_AUTOLOGIN=true` (user) or `organizer` to start already signed in (mock mode only).
+Type `error` in the clubs search to see the error state. A new sign-up starts with an empty profile.
+Mock data lives in memory, so it resets when the app reloads.
+
+## Folder map (Feature-Sliced Design)
+
+A layer imports only from layers below it. Slices on one layer never import each other.
+Each slice exposes only `index.ts`. Segments: `ui/`, `model/` (hooks, Zod schemas), `lib/` (pure functions).
+
+```
+app/             Expo Router routes. Thin: each file re-exports a page or layout
+src/
+  app/           providers (Query, Toast, Auth), root layout, route guard, global.css
+  pages/         screen layout only
+  widgets/       blocks made of entities and features
+  features/      one user action: form, mutation hook, schema
+  entities/      data types, key factories, query hooks, small helpers
+  shared/
+    api/         fetch client, token storage, endpoint functions, API types, mock data
+    ui/          Screen, GlassCard, Button, Chip, Toast, Skeleton ...
+    lib/         toggleItem, form error helpers, shared Zod field rules
+    config/      env values
+    theme/       tokens.js (colors, radii, font sizes), the only place with them
+```
+
+Why `app/` and `src/app/` both exist: Expo Router reads routes from `app/` (set in `app.json`),
+and FSD's top layer is `src/app/`.
+
+## Notes
+
+- Routes: `(auth)` sign-up and log-in; `(tabs)` clubs, host and profile; stack screens
+  `club/[id]`, `club/[id]/apply`, `edit-profile`, `requests`, `going`.
+- The Host tab opens Create club, or the host view of your club if you already host one.
+- Toasts: `ToastProvider` is mounted in `src/app/providers`, but it lives in `shared/ui`
+  so features can call `useToast()` (a lower layer cannot import from `app`).
+- Offline: NetInfo feeds TanStack's `onlineManager`. Screens show a red "No internet connection"
+  banner, and queries fail fast so lists show "Couldn't load ..." with Try again.
+- Reduced motion: every animation checks `useReducedMotion()`.
+
+## Tests
+
+`npm test` covers the pure helpers (`getClubViewMode`, `getSeatsText`, date formatting, `toggleItem`,
+form error helpers, filter and create-club mapping) and the Zod schemas.
+
+## Changing the palette
+
+Edit `src/shared/theme/tokens.js`. Tailwind and the TypeScript code both read it.
