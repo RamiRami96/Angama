@@ -11,3 +11,70 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum ApplicationStatus {
+  pending
+  approved
+  declined
+}
+
+enum ClubType {
+  speaking
+  game
+}
+
+model User {
+  id           String        @id @default(uuid())
+  name         String
+  email        String        @unique
+  passwordHash String
+  city         String        @default("")
+  avatarUrl    String?
+  createdAt    DateTime      @default(now())
+  interests    Interest[]
+  hostedClub   Club?
+  applications Application[]
+}
+
+model Club {
+  id           String        @id @default(uuid())
+  hostId       String        @unique
+  host         User          @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  type         ClubType
+  title        String
+  description  String
+  startsAt     DateTime
+  durationMin  Int
+  place        String
+  language     String
+  level        String        @default("All levels")
+  seatsTotal   Int
+  createdAt    DateTime      @default(now())
+  interests    Interest[]
+  applications Application[]
+
+  @@index([startsAt])
+}
+
+model Application {
+  id         String            @id @default(uuid())
+  userId     String
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clubId     String
+  club       Club              @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  message    String
+  status     ApplicationStatus @default(pending)
+  createdAt  DateTime          @default(now())
+  reviewedAt DateTime?
+
+  @@unique([userId, clubId])
+  @@index([clubId, status])
+  @@index([userId, status])
+}
+
+model Interest {
+  id    Int    @id @default(autoincrement())
+  name  String @unique
+  users User[]
+  clubs Club[]
+}
