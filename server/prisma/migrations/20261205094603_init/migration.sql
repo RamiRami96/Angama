@@ -119,3 +119,6 @@ ALTER TABLE "_InterestToUser" ADD CONSTRAINT "_InterestToUser_A_fkey" FOREIGN KE
 
 -- AddForeignKey
 ALTER TABLE "_InterestToUser" ADD CONSTRAINT "_InterestToUser_B_fkey" FOREIGN KEY ("B") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+ALTER TABLE "Club" ADD CONSTRAINT "Club_seatsTotal_check" CHECK ("seatsTotal" > 0);
+ALTER TABLE "Club" ADD CONSTRAINT "Club_durationMin_check" CHECK ("durationMin" > 0);
