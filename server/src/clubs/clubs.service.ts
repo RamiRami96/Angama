@@ -26,7 +26,12 @@ export class ClubsService {
                     WHERE ci."A" = c.id ORDER BY i.name) AS interests,
             u.id AS "organizerId",
             u.name AS "organizerName",
-            CASE WHEN c."hostId" = ${userId} THEN 'host' ELSE 'none' END AS "myStatus"
+            CASE WHEN c."hostId" = ${userId} then 'host' 
+                ELSE COALESCE(
+                    (SELECT CAST(m.status AS text) FROM "Application" m
+                    WHERE m."clubId" = c.id AND m."userId" = ${userId}),
+                    'none')
+            END AS "myStatus"
             FROM "Club" c
             JOIN "User" u ON u.id = c."hostId"
             LEFT JOIN "Application" a ON a."clubId" = c.id AND a.status = 'approved'
@@ -52,7 +57,12 @@ export class ClubsService {
                     WHERE ci."A" = c.id ORDER BY i.name) AS interests,
             u.id AS "organizerId",
             u.name AS "organizerName",
-            CASE WHEN c."hostId" = ${userId} then 'host' ELSE 'none' END AS "myStatus"
+            CASE WHEN c."hostId" = ${userId} then 'host' 
+                ELSE COALESCE(
+                    (SELECT CAST(m.status AS text) FROM "Application" m
+                    WHERE m."clubId" = c.id AND m."userId" = ${userId}),
+                    'none')
+            END AS "myStatus"
             FROM "Club" c
             JOIN "User" u ON u.id = c."hostId"
             LEFT JOIN "Application" a ON a."clubId" = c.id AND a.status = 'approved'
