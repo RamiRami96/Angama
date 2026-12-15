@@ -38,18 +38,35 @@ describe('ClubsService', () => {
 
       await service.findAll({} as ClubFiltersDto, 'u1');
 
-      expect(firstCallValues()).toEqual(['u1', 'u1', null, null, null, '%%', false]);
+      expect(firstCallValues()).toEqual(['u1', 'u1', null, null, null, '%%', false, false, false]);
     });
 
     it('passes the filters through', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([]);
 
       await service.findAll(
-        { type: 'game', language: 'German', date: '2026-12-20', freeSeats: 'true' },
+        { type: 'game', language: 'German', date: '2026-12-20', online: 'true', week: 'true', freeSeats: 'true' },
         'u1',
       );
 
-      expect(firstCallValues()).toEqual(['u1', 'u1', 'game', 'German', '2026-12-20', '%%', true]);
+      expect(firstCallValues()).toEqual(['u1', 'u1', 'game', 'German', '2026-12-20', '%%', true, true, true]);
+    });
+
+    it('turns on only the online filter when only online is sent', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await service.findAll({ online: 'true' }, 'u1');
+
+      // [online, week, freeSeats]
+      expect(firstCallValues().slice(6)).toEqual([true, false, false]);
+    });
+
+    it('turns on only the week filter when only week is sent', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await service.findAll({ week: 'true' }, 'u1');
+
+      expect(firstCallValues().slice(6)).toEqual([false, true, false]);
     });
 
     it('trims the search text and wraps it in %', async () => {
@@ -106,7 +123,7 @@ describe('ClubsService', () => {
     });
 
     it('inserts the club with the user as host and converts startsAt to a Date', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'c1' }]);
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'c1' }]).mockResolvedValueOnce([{ id: 'c1' }]);
 
       await service.create(dto, 'u1');
 
@@ -116,16 +133,32 @@ describe('ClubsService', () => {
       expect(values[4]).toEqual(new Date('2026-12-20T12:00:00.000Z'));
     });
 
-    it('links the interests and returns the new club', async () => {
-      const club = { id: 'c1', title: 'Zebra' };
-      prisma.$queryRaw.mockResolvedValueOnce([club]);
+    it('links the interests and returns the full club from findOne', async () => {
+      const club = { id: 'c1', title: 'Zebra', seatsTaken: 0, myStatus: 'host' };
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'c1' }]).mockResolvedValueOnce([club]);
 
       await expect(service.create(dto, 'u1')).resolves.toEqual(club);
       expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
     });
 
+    it('loads the new club by its id for the same user', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'c1' }]).mockResolvedValueOnce([{ id: 'c1' }]);
+
+      await service.create(dto, 'u1');
+
+      // 2nd query is findOne: u1 twice for myStatus, then the club id
+      expect(prisma.$queryRaw.mock.calls[1].slice(1)).toEqual(['u1', 'u1', 'c1']);
+    });
+
+    it('does not load the club when creating failed', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(service.create(dto, 'u1')).rejects.toThrow(ConflictException);
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    });
+
     it('skips linking when there are no interests', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'c1' }]);
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'c1' }]).mockResolvedValueOnce([{ id: 'c1' }]);
 
       await service.create({ ...dto, interests: [] }, 'u1');
 

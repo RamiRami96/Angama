@@ -6,7 +6,10 @@ import { buildQuery } from './query';
 import type { Club, ClubFilters, CreateClubInput } from './types';
 
 export function getClubs(filters: ClubFilters): Promise<Club[]> {
-  return USE_MOCKS ? mock.getClubs(filters) : api.get(`/clubs${buildQuery(filters)}`);
+  if (USE_MOCKS) return mock.getClubs(filters);
+
+  const { q, ...rest } = filters;
+  return api.get(`/clubs${buildQuery({ ...rest, search: q })}`);
 }
 
 export const getClub = (id: string): Promise<Club> => (USE_MOCKS ? mock.getClub(id) : api.get(`/clubs/${id}`));

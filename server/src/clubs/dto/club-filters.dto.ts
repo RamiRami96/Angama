@@ -8,6 +8,12 @@ export class ClubFiltersDto {
     search?: string;
 
     @IsOptional() @IsIn(['true'])
+    online?: 'true'
+
+    @IsOptional() @IsIn(['true'])
+    week?: 'true'
+
+    @IsOptional() @IsIn(['true'])
     freeSeats?: 'true'
 
     @IsOptional() @IsString()

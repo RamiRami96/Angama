@@ -14,6 +14,8 @@ export class ClubsService {
         const language = filters.language ?? null;
         const date = filters.date ?? null;
         const freeSeats = filters.freeSeats === 'true';
+        const online = filters.online === 'true';
+        const week = filters.week === 'true';
 
         const search = `%${(filters.search?.trim() ?? '').replace(/[\\%_]/g, '\\$&')}%`;
 
@@ -39,6 +41,8 @@ export class ClubsService {
                 AND c.language = COALESCE(${language}, c.language)
                 AND DATE(c."startsAt") = COALESCE(${date}, DATE(c."startsAt"))
                 AND (c.title || ' ' || c.place || ' ' || u.name) ILIKE ${search}
+                AND (NOT ${online} OR c.place = 'Online')
+                AND (NOT ${week} OR c."startsAt" BETWEEN NOW() and NOW() + INTERVAL '7 days')
             GROUP BY c.id, u.id
             HAVING NOT ${freeSeats} OR COUNT(a.id) < c."seatsTotal"
             ORDER BY c."startsAt"
@@ -77,7 +81,7 @@ export class ClubsService {
     }
 
     async create(dto: CreateClubDto, userId: string): Promise<Club> {
-        return await this.prisma.$transaction(async (tx) => {
+        const clubId = await this.prisma.$transaction(async (tx) => {
             const rows = await tx.$queryRaw<Club[]>`
                 INSERT INTO "Club" 
                     (id, "hostId", type, title, description, "startsAt", "durationMin", place, language, "seatsTotal")
@@ -99,11 +103,10 @@ export class ClubsService {
                 `
             }
 
-            return row
+            return row.id
         })
-        
-        
 
+        return this.findOne(clubId, userId)
     }
 
     async remove(clubId: string, userId: string): Promise<Club> {
