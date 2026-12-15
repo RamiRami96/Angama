@@ -1,18 +1,48 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import { GUARDS_METADATA } from '@nestjs/common/constants.js';
+import { AuthGuard } from '../auth/auth.guard.js';
 import { MeController } from './me.controller.js';
+import type { MeService } from './me.service.js';
 
 describe('MeController', () => {
+  const service = { findMe: vi.fn(), update: vi.fn(), findAllApplications: vi.fn(), findGoing: vi.fn() };
+  const req = { userId: 'u1' };
   let controller: MeController;
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      controllers: [MeController],
-    }).compile();
-
-    controller = module.get<MeController>(MeController);
+  beforeEach(() => {
+    vi.resetAllMocks();
+    controller = new MeController(service as unknown as MeService);
   });
 
-  it('should be defined', () => {
-    expect(controller).toBeDefined();
+  it('is protected by AuthGuard', () => {
+    expect(Reflect.getMetadata(GUARDS_METADATA, MeController)).toEqual(expect.arrayContaining([AuthGuard]));
+  });
+
+  it('findMe passes the user id', async () => {
+    service.findMe.mockResolvedValue('me');
+
+    await expect(controller.findMe(req)).resolves.toBe('me');
+    expect(service.findMe).toHaveBeenCalledWith('u1');
+  });
+
+  it('update passes the user id and the body', async () => {
+    const dto = { name: 'New Name', email: 'a@b.io', city: 'Almaty', interests: ['English'] };
+    service.update.mockResolvedValue('me');
+
+    await expect(controller.update(dto, req)).resolves.toBe('me');
+    expect(service.update).toHaveBeenCalledWith('u1', dto);
+  });
+
+  it('findApplications passes the user id', async () => {
+    service.findAllApplications.mockResolvedValue([]);
+
+    await expect(controller.findApplications(req)).resolves.toEqual([]);
+    expect(service.findAllApplications).toHaveBeenCalledWith('u1');
+  });
+
+  it('findGoing passes the user id and the page', async () => {
+    service.findGoing.mockResolvedValue('page');
+
+    await expect(controller.findGoing('2', req)).resolves.toBe('page');
+    expect(service.findGoing).toHaveBeenCalledWith('u1', '2');
   });
 });

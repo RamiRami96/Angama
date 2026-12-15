@@ -1,18 +1,145 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import { MeService } from './me.service.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
 
 describe('MeService', () => {
+  const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
   let service: MeService;
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [MeService],
-    }).compile();
+  const valuesOf = (call: number) => prisma.$queryRaw.mock.calls[call].slice(1);
 
-    service = module.get<MeService>(MeService);
+  beforeEach(() => {
+    vi.resetAllMocks();
+    prisma.$transaction.mockImplementation(async (callback) => callback(prisma));
+    service = new MeService(prisma as unknown as PrismaService);
   });
 
-  it('should be defined', () => {
-    expect(service).toBeDefined();
+  describe('findMe', () => {
+    it('throws 401 when the user no longer exists', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(service.findMe('u1')).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('returns the user', async () => {
+      const me = { id: 'u1', role: 'organizer', hostedClubId: 'c1' };
+      prisma.$queryRaw.mockResolvedValueOnce([me]);
+
+      await expect(service.findMe('u1')).resolves.toEqual(me);
+      expect(valuesOf(0)).toEqual(['u1']);
+    });
+  });
+
+  describe('update', () => {
+    const dto = { name: 'New Name', email: 'NEW@X.io', city: 'Almaty', interests: ['Debate', 'Mafia'] };
+
+    it('throws 409 when another user has the email and changes nothing', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'u2' }]);
+
+      await expect(service.update('u1', dto)).rejects.toThrow(ConflictException);
+      expect(prisma.$executeRaw).not.toHaveBeenCalled();
+    });
+
+    it('checks the lowercase email against other users only', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'u1' }]);
+      prisma.$executeRaw.mockResolvedValueOnce(1);
+
+      await service.update('u1', dto);
+
+      expect(valuesOf(0)).toEqual(['new@x.io', 'u1']);
+    });
+
+    it('throws 401 when the user row no longer exists', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+      prisma.$executeRaw.mockResolvedValueOnce(0);
+
+      await expect(service.update('u1', dto)).rejects.toThrow(UnauthorizedException);
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('updates the profile, replaces the interests and returns the fresh user', async () => {
+      const me = { id: 'u1', name: 'New Name' };
+      prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([me]);
+      prisma.$executeRaw.mockResolvedValue(1);
+
+      await expect(service.update('u1', dto)).resolves.toEqual(me);
+
+      // UPDATE user, DELETE old interests, INSERT new interests
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(3);
+      expect(prisma.$executeRaw.mock.calls[0].slice(1)).toEqual(['New Name', 'new@x.io', 'Almaty', 'u1']);
+      expect(prisma.$executeRaw.mock.calls[2].slice(1)).toEqual(['u1', ['Debate', 'Mafia']]);
+    });
+  });
+
+  describe('findAllApplications', () => {
+    it('returns an empty list when the user has no applications', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(service.findAllApplications('u1')).resolves.toEqual([]);
+    });
+
+    it('puts the club fields inside "club" next to the application fields', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([
+        {
+          applicationId: 'a1',
+          status: 'pending',
+          message: 'hi',
+          id: 'c1',
+          title: 'Zebra',
+          organizerId: 'h1',
+          organizerName: 'Hosty',
+          myStatus: 'pending',
+        },
+      ]);
+
+      const result = await service.findAllApplications('u1');
+
+      expect(result).toEqual([
+        {
+          id: 'a1',
+          status: 'pending',
+          message: 'hi',
+          club: { id: 'c1', title: 'Zebra', organizerId: 'h1', organizerName: 'Hosty', myStatus: 'pending' },
+        },
+      ]);
+    });
+  });
+
+  describe('findGoing', () => {
+    const items = [{ id: 'c1' }];
+
+    it('returns the first page with nextPage when there are more', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce(items).mockResolvedValueOnce([{ total: 6n }]);
+
+      const result = await service.findGoing('u1', undefined);
+
+      expect(result).toEqual({ items, nextPage: 2, total: 6 });
+      expect(valuesOf(0)).toEqual(['u1', 5, 0]);
+    });
+
+    it('returns nextPage null on the last page and uses the right offset', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce(items).mockResolvedValueOnce([{ total: 6n }]);
+
+      const result = await service.findGoing('u1', '2');
+
+      expect(result.nextPage).toBeNull();
+      expect(valuesOf(0)).toEqual(['u1', 5, 5]);
+    });
+
+    it('returns nextPage null when the total fits exactly on the page', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce(items).mockResolvedValueOnce([{ total: 5n }]);
+
+      const result = await service.findGoing('u1', '1');
+
+      expect(result.nextPage).toBeNull();
+    });
+
+    it.each(['abc', '0', '-3'])('falls back to page 1 for page=%s', async (page) => {
+      prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ total: 0n }]);
+
+      await service.findGoing('u1', page);
+
+      expect(valuesOf(0)).toEqual(['u1', 5, 0]);
+    });
   });
 });

@@ -1,18 +1,184 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ApplicationsService } from './applications.service.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
 
 describe('ApplicationsService', () => {
+  const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
   let service: ApplicationsService;
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [ApplicationsService],
-    }).compile();
+  // values passed into the n-th $queryRaw call (the first argument is the SQL text)
+  const valuesOf = (call: number) => prisma.$queryRaw.mock.calls[call].slice(1);
 
-    service = module.get<ApplicationsService>(ApplicationsService);
+  beforeEach(() => {
+    vi.resetAllMocks();
+    service = new ApplicationsService(prisma as unknown as PrismaService);
   });
 
-  it('should be defined', () => {
-    expect(service).toBeDefined();
+  describe('apply', () => {
+    it('throws 404 when the club does not exist', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(service.apply('c1', 'u1', { message: 'hi' })).rejects.toThrow(NotFoundException);
+    });
+
+    it('throws 400 when the host applies to their own club', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'u1', isFull: false }]);
+
+      await expect(service.apply('c1', 'u1', { message: 'hi' })).rejects.toThrow(BadRequestException);
+    });
+
+    it('throws 409 "This club is full" and does not insert', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'host', isFull: true }]);
+
+      await expect(service.apply('c1', 'u1', { message: 'hi' })).rejects.toThrow('This club is full');
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('throws 409 when the user already applied', async () => {
+      prisma.$queryRaw
+        .mockResolvedValueOnce([{ hostId: 'host', isFull: false }])
+        .mockResolvedValueOnce([]);
+
+      await expect(service.apply('c1', 'u1', { message: 'hi' })).rejects.toThrow('You already applied');
+    });
+
+    it('returns the created application', async () => {
+      const application = { id: 'a1', userId: 'u1', clubId: 'c1', message: 'hi', status: 'pending' };
+      prisma.$queryRaw
+        .mockResolvedValueOnce([{ hostId: 'host', isFull: false }])
+        .mockResolvedValueOnce([application]);
+
+      await expect(service.apply('c1', 'u1', { message: 'hi' })).resolves.toEqual(application);
+      expect(valuesOf(1)).toEqual(['u1', 'c1', 'hi']);
+    });
+  });
+
+  describe('findRequests', () => {
+    const items = [{ id: 'a1', clubId: 'c1', message: 'hi', userId: 'u2', userName: 'Gina', interests: ['English'] }];
+
+    it('throws 404 when the club does not exist', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(service.findRequests('c1', 'u1', undefined)).rejects.toThrow(NotFoundException);
+    });
+
+    it('throws 403 when the user is not the host', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'someone-else' }]);
+
+      await expect(service.findRequests('c1', 'u1', undefined)).rejects.toThrow(ForbiddenException);
+    });
+
+    it('returns the first page with nextPage when there are more', async () => {
+      prisma.$queryRaw
+        .mockResolvedValueOnce([{ hostId: 'u1' }])
+        .mockResolvedValueOnce(items)
+        .mockResolvedValueOnce([{ total: 7n }]);
+
+      const result = await service.findRequests('c1', 'u1', undefined);
+
+      expect(result).toEqual({ items, nextPage: 2, total: 7 });
+      expect(valuesOf(1)).toEqual(['c1', 5, 0]);
+    });
+
+    it('returns nextPage null on the last page and uses the right offset', async () => {
+      prisma.$queryRaw
+        .mockResolvedValueOnce([{ hostId: 'u1' }])
+        .mockResolvedValueOnce(items)
+        .mockResolvedValueOnce([{ total: 7n }]);
+
+      const result = await service.findRequests('c1', 'u1', '2');
+
+      expect(result.nextPage).toBeNull();
+      expect(valuesOf(1)).toEqual(['c1', 5, 5]);
+    });
+
+    it.each(['abc', '0', '-3'])('falls back to page 1 for page=%s', async (page) => {
+      prisma.$queryRaw
+        .mockResolvedValueOnce([{ hostId: 'u1' }])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ total: 0n }]);
+
+      await service.findRequests('c1', 'u1', page);
+
+      expect(valuesOf(1)).toEqual(['c1', 5, 0]);
+    });
+  });
+
+  describe('review', () => {
+    const pending = { status: 'pending', hostId: 'host', isFull: false };
+
+    it('throws 404 when the request does not exist', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(service.review('a1', 'host', { status: 'approved' })).rejects.toThrow(NotFoundException);
+    });
+
+    it('throws 403 when the user is not the host', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([pending]);
+
+      await expect(service.review('a1', 'stranger', { status: 'approved' })).rejects.toThrow(ForbiddenException);
+    });
+
+    it('throws 409 when the request was already reviewed', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ ...pending, status: 'approved' }]);
+
+      await expect(service.review('a1', 'host', { status: 'declined' })).rejects.toThrow('Request already reviewed');
+    });
+
+    it('throws 409 when approving into a full club and does not update', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ ...pending, isFull: true }]);
+
+      await expect(service.review('a1', 'host', { status: 'approved' })).rejects.toThrow('This club is full');
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('still allows declining when the club is full', async () => {
+      const updated = { id: 'a1', status: 'declined' };
+      prisma.$queryRaw
+        .mockResolvedValueOnce([{ ...pending, isFull: true }])
+        .mockResolvedValueOnce([updated]);
+
+      await expect(service.review('a1', 'host', { status: 'declined' })).resolves.toEqual(updated);
+    });
+
+    it('approves a pending request', async () => {
+      const updated = { id: 'a1', status: 'approved' };
+      prisma.$queryRaw
+        .mockResolvedValueOnce([pending])
+        .mockResolvedValueOnce([updated]);
+
+      await expect(service.review('a1', 'host', { status: 'approved' })).resolves.toEqual(updated);
+      expect(valuesOf(1)).toEqual(['approved', 'a1']);
+    });
+  });
+
+  describe('withdraw', () => {
+    it('throws 404 when nothing was deleted (not yours, not pending or unknown)', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(service.withdraw('a1', 'u1')).rejects.toThrow(NotFoundException);
+    });
+
+    it('returns the deleted application', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'a1' }]);
+
+      await expect(service.withdraw('a1', 'u1')).resolves.toEqual({ id: 'a1' });
+      expect(valuesOf(0)).toEqual(['a1', 'u1']);
+    });
+  });
+
+  describe('leave', () => {
+    it('throws 404 when the user is not an approved member', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(service.leave('c1', 'u1')).rejects.toThrow('You are not a member of this club');
+    });
+
+    it('returns the deleted application', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'a1' }]);
+
+      await expect(service.leave('c1', 'u1')).resolves.toEqual({ id: 'a1' });
+      expect(valuesOf(0)).toEqual(['c1', 'u1']);
+    });
   });
 });
