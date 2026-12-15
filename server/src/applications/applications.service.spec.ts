@@ -54,7 +54,11 @@ describe('ApplicationsService', () => {
   });
 
   describe('findRequests', () => {
+    // what the SQL returns (flat) and what the service gives back (user nested)
     const items = [{ id: 'a1', clubId: 'c1', message: 'hi', userId: 'u2', userName: 'Gina', interests: ['English'] }];
+    const nested = [
+      { id: 'a1', clubId: 'c1', message: 'hi', user: { id: 'u2', name: 'Gina', interests: ['English'] } },
+    ];
 
     it('throws 404 when the club does not exist', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([]);
@@ -76,7 +80,7 @@ describe('ApplicationsService', () => {
 
       const result = await service.findRequests('c1', 'u1', undefined);
 
-      expect(result).toEqual({ items, nextPage: 2, total: 7 });
+      expect(result).toEqual({ items: nested, nextPage: 2, total: 7 });
       expect(valuesOf(1)).toEqual(['c1', 5, 0]);
     });
 

@@ -9,7 +9,7 @@ import type { ClubRow } from './clubs.model.js';
 export class ClubsService {
     constructor(private readonly prisma: PrismaService) {}
 
-    async findAll(filters: ClubFiltersDto, userId: string): Promise<ClubRow[]> {
+    async findAll(filters: ClubFiltersDto, userId: string) {
         const type = filters.type ?? null;
         const language = filters.language ?? null;
         const date = filters.date ?? null;
@@ -48,10 +48,13 @@ export class ClubsService {
             ORDER BY c."startsAt"
         `
 
-        return rows
+        return rows.map(({ organizerId, organizerName, ...club }) => ({
+            ...club,
+            organizer: { id: organizerId, name: organizerName },
+        }))
     }
 
-    async findOne(id: string, userId: string): Promise<ClubRow> {
+    async findOne(id: string, userId: string) {
         const rows = await this.prisma.$queryRaw<ClubRow[]>`
             SELECT c.id, c.type, c.title, c.description, c."startsAt", c."durationMin",
                 c.place, c.language, c.level, c."seatsTotal",
@@ -77,10 +80,12 @@ export class ClubsService {
 
         if(!club) throw new NotFoundException('Club not found')
         
-        return club
+        const { organizerId, organizerName, ...rest } = club
+
+        return { ...rest, organizer: { id: organizerId, name: organizerName } }
     }
 
-    async create(dto: CreateClubDto, userId: string): Promise<Club> {
+    async create(dto: CreateClubDto, userId: string) {
         const clubId = await this.prisma.$transaction(async (tx) => {
             const rows = await tx.$queryRaw<Club[]>`
                 INSERT INTO "Club" 

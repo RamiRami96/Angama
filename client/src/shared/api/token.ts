@@ -1,5 +1,4 @@
 import * as SecureStore from 'expo-secure-store';
-import { MOCK_AUTOLOGIN, USE_MOCKS } from '@/shared/config';
 
 const KEY = 'angama.jwt';
 
@@ -24,7 +23,6 @@ export function subscribeToken(listener: () => void) {
 export async function loadToken() {
   try {
     current = await SecureStore.getItemAsync(KEY);
-    if (!current && USE_MOCKS && MOCK_AUTOLOGIN) current = MOCK_AUTOLOGIN === 'organizer' ? 'mock-u-org' : 'mock-u-demo';
   } finally {
     ready = true;
     emit();

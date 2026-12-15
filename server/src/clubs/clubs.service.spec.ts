@@ -18,11 +18,31 @@ describe('ClubsService', () => {
   });
 
   describe('findAll', () => {
-    it('returns the rows from the database', async () => {
-      const rows = [{ id: 'c1' }, { id: 'c2' }];
-      prisma.$queryRaw.mockResolvedValueOnce(rows);
+    it('nests the organizer inside each club', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([
+        { id: 'c1', title: 'Zebra', organizerId: 'h1', organizerName: 'Hosty' },
+        { id: 'c2', title: 'Mafia', organizerId: 'h2', organizerName: 'Dana' },
+      ]);
 
-      await expect(service.findAll({} as ClubFiltersDto, 'u1')).resolves.toEqual(rows);
+      await expect(service.findAll({} as ClubFiltersDto, 'u1')).resolves.toEqual([
+        { id: 'c1', title: 'Zebra', organizer: { id: 'h1', name: 'Hosty' } },
+        { id: 'c2', title: 'Mafia', organizer: { id: 'h2', name: 'Dana' } },
+      ]);
+    });
+
+    it('does not leave the flat organizer fields on the club', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'c1', organizerId: 'h1', organizerName: 'Hosty' }]);
+
+      const [club] = await service.findAll({} as ClubFiltersDto, 'u1');
+
+      expect(club).not.toHaveProperty('organizerId');
+      expect(club).not.toHaveProperty('organizerName');
+    });
+
+    it('returns an empty list when there are no clubs', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(service.findAll({} as ClubFiltersDto, 'u1')).resolves.toEqual([]);
     });
 
     it('sends the user id for myStatus', async () => {
@@ -93,11 +113,15 @@ describe('ClubsService', () => {
       await expect(service.findOne('nope', 'u1')).rejects.toThrow(NotFoundException);
     });
 
-    it('returns the club', async () => {
-      const club = { id: 'c1', myStatus: 'host' };
+    it('returns the club with the organizer nested', async () => {
+      const club = { id: 'c1', myStatus: 'host', organizerId: 'h1', organizerName: 'Hosty' };
       prisma.$queryRaw.mockResolvedValueOnce([club]);
 
-      await expect(service.findOne('c1', 'u1')).resolves.toEqual(club);
+      await expect(service.findOne('c1', 'u1')).resolves.toEqual({
+        id: 'c1',
+        myStatus: 'host',
+        organizer: { id: 'h1', name: 'Hosty' },
+      });
       expect(firstCallValues()).toEqual(['u1', 'u1', 'c1']);
     });
   });
@@ -134,10 +158,16 @@ describe('ClubsService', () => {
     });
 
     it('links the interests and returns the full club from findOne', async () => {
-      const club = { id: 'c1', title: 'Zebra', seatsTaken: 0, myStatus: 'host' };
+      const club = { id: 'c1', title: 'Zebra', seatsTaken: 0, myStatus: 'host', organizerId: 'u1', organizerName: 'Hosty' };
       prisma.$queryRaw.mockResolvedValueOnce([{ id: 'c1' }]).mockResolvedValueOnce([club]);
 
-      await expect(service.create(dto, 'u1')).resolves.toEqual(club);
+      await expect(service.create(dto, 'u1')).resolves.toEqual({
+        id: 'c1',
+        title: 'Zebra',
+        seatsTaken: 0,
+        myStatus: 'host',
+        organizer: { id: 'u1', name: 'Hosty' },
+      });
       expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
     });
 

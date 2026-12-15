@@ -11,12 +11,12 @@ export class ClubsController {
     constructor(private readonly clubsService: ClubsService){}
 
     @Get()
-    findAll(@Query() filters: ClubFiltersDto, @Req() req: { userId: string }): Promise<Club[]> {
+    findAll(@Query() filters: ClubFiltersDto, @Req() req: { userId: string }) {
         return this.clubsService.findAll(filters, req.userId)
     }
 
     @Get(':id')
-    findOne(@Param('id') id: string, @Req() req: { userId: string }): Promise<Club> {
+    findOne(@Param('id') id: string, @Req() req: { userId: string }) {
         return this.clubsService.findOne(id, req.userId)
     }
 

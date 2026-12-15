@@ -56,7 +56,7 @@ export class ApplicationsService {
         if (club.hostId !== userId) throw new ForbiddenException('Only the host can see requests');
 
 
-        const items = await this.prisma.$queryRaw<RequestRow[]>`
+        const rows = await this.prisma.$queryRaw<RequestRow[]>`
             SELECT a.id, a."clubId", a.message, u.id AS "userId", u.name AS "userName",
                 ARRAY(
                     SELECT i.name FROM "Interest" i
@@ -78,6 +78,11 @@ export class ApplicationsService {
         const count = counts[0]
 
         const total = Number(count.total)
+
+        const items = rows.map(({ userId: requesterId, userName, interests, ...request }) => ({
+            ...request,
+            user: { id: requesterId, name: userName, interests },
+        }))
 
         return { items, nextPage: offset + pageSize < total ? pageNum + 1 : null, total }
     }

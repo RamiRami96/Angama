@@ -78,7 +78,7 @@ describe('MeService', () => {
       await expect(service.findAllApplications('u1')).resolves.toEqual([]);
     });
 
-    it('puts the club fields inside "club" next to the application fields', async () => {
+    it('puts the club fields inside "club" and nests the organizer', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([
         {
           applicationId: 'a1',
@@ -99,21 +99,26 @@ describe('MeService', () => {
           id: 'a1',
           status: 'pending',
           message: 'hi',
-          club: { id: 'c1', title: 'Zebra', organizerId: 'h1', organizerName: 'Hosty', myStatus: 'pending' },
+          club: { id: 'c1', title: 'Zebra', myStatus: 'pending', organizer: { id: 'h1', name: 'Hosty' } },
         },
       ]);
     });
   });
 
   describe('findGoing', () => {
-    const items = [{ id: 'c1' }];
+    // what the SQL returns (flat)
+    const items = [{ id: 'c1', organizerId: 'h1', organizerName: 'Hosty' }];
 
-    it('returns the first page with nextPage when there are more', async () => {
+    it('returns the first page with nextPage and the organizer nested', async () => {
       prisma.$queryRaw.mockResolvedValueOnce(items).mockResolvedValueOnce([{ total: 6n }]);
 
       const result = await service.findGoing('u1', undefined);
 
-      expect(result).toEqual({ items, nextPage: 2, total: 6 });
+      expect(result).toEqual({
+        items: [{ id: 'c1', organizer: { id: 'h1', name: 'Hosty' } }],
+        nextPage: 2,
+        total: 6,
+      });
       expect(valuesOf(0)).toEqual(['u1', 5, 0]);
     });
 

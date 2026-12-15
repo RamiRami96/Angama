@@ -80,11 +80,11 @@ export class MeService {
             ORDER BY a."createdAt" DESC
         `
 
-        return rows.map(({ applicationId, status, message, ...club}) => ({
+        return rows.map(({ applicationId, status, message, organizerId, organizerName, ...club }) => ({
             id: applicationId,
             status,
             message,
-            club
+            club: { ...club, organizer: { id: organizerId, name: organizerName } },
         }))
     }
 
@@ -93,7 +93,7 @@ export class MeService {
         const pageNum = Math.max(Number(page) || 1, 1);
         const offset = (pageNum - 1) * pageSize;
 
-        const items = await this.prisma.$queryRaw<ClubRow[]>`
+        const rows = await this.prisma.$queryRaw<ClubRow[]>`
             SELECT c.id, c.type, c.title, c.description, c."startsAt",
                 c."durationMin", c.place, c.language, c.level, c."seatsTotal",
                 (SELECT CAST(COUNT(*) AS integer) FROM "Application" x
@@ -118,6 +118,11 @@ export class MeService {
         `
 
         const total = Number(counts[0].total);
+
+        const items = rows.map(({ organizerId, organizerName, ...club }) => ({
+            ...club,
+            organizer: { id: organizerId, name: organizerName },
+        }))
 
         return { items, nextPage: offset + pageSize < total ? pageNum + 1 : null, total }
     }
