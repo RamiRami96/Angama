@@ -1,8 +1,17 @@
-import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { ApplicationRow, MeRow } from './me.model.js';
+import { ApplicationRow, AvatarFile, MeRow } from './me.model.js';
 import { UpdateMeDto } from './dto/update-me.dto.js';
 import { ClubRow } from '../clubs/clubs.model.js';
+import { randomUUID } from 'crypto';
+import { mkdir, writeFile } from 'fs/promises';
+import { join } from 'path';
+
+const AVATAR_TYPES: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+};
 
 @Injectable()
 export class MeService {
@@ -126,4 +135,29 @@ export class MeService {
 
         return { items, nextPage: offset + pageSize < total ? pageNum + 1 : null, total }
     }
+
+    async uploadAvatar(userId: string, file: AvatarFile | undefined): Promise<MeRow> {
+        if (!file) throw new BadRequestException('Photo is required')
+        
+        const extension = AVATAR_TYPES[file.mimetype];
+
+        if (!extension) throw new BadRequestException('Only JPEG, PNG or WebP photos are allowed');
+
+        const filename = `${randomUUID()}.${extension}`;
+
+        const uploadsDir = join(process.cwd(), 'uploads');
+
+        await mkdir(uploadsDir, { recursive : true });
+
+        await writeFile(join(uploadsDir, filename), file.buffer);
+
+
+        const updated = await this.prisma.$executeRaw`
+            UPDATE "User" SET "avatarUrl" = ${`${process.env.PUBLIC_URL}/uploads/${filename}`} WHERE id = ${userId}
+        `
+
+        if (!updated) throw new UnauthorizedException('Log in first');
+
+        return this.findMe(userId)
+    } 
 }

@@ -4,7 +4,13 @@ import { MeController } from './me.controller.js';
 import type { MeService } from './me.service.js';
 
 describe('MeController', () => {
-  const service = { findMe: vi.fn(), update: vi.fn(), findAllApplications: vi.fn(), findGoing: vi.fn() };
+  const service = {
+    findMe: vi.fn(),
+    update: vi.fn(),
+    findAllApplications: vi.fn(),
+    findGoing: vi.fn(),
+    uploadAvatar: vi.fn(),
+  };
   const req = { userId: 'u1' };
   let controller: MeController;
 
@@ -44,5 +50,13 @@ describe('MeController', () => {
 
     await expect(controller.findGoing('2', req)).resolves.toBe('page');
     expect(service.findGoing).toHaveBeenCalledWith('u1', '2');
+  });
+
+  it('uploadAvatar passes the user id and the file', async () => {
+    const file = { buffer: Buffer.from('x'), mimetype: 'image/png', size: 1 };
+    service.uploadAvatar.mockResolvedValue('me');
+
+    await expect(controller.uploadAvatar(file, req)).resolves.toBe('me');
+    expect(service.uploadAvatar).toHaveBeenCalledWith('u1', file);
   });
 });

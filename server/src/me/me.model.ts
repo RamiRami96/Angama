@@ -16,3 +16,9 @@ export type ApplicationRow = ClubRow & {
     status: string;
     message: string;
 }
+
+export type AvatarFile = {
+    buffer: Buffer;
+    mimetype: string;
+    size: number;
+}
