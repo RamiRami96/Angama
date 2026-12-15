@@ -1,0 +1,18 @@
+import { ClubRow } from "../clubs/clubs.model.js";
+
+export type MeRow = {
+    id: string;
+    name: string;
+    email: string;
+    city: string;
+    avatarUrl: string | null;
+    interests: string[];
+    hostedClubId: string | null;
+    role: string;
+}
+
+export type ApplicationRow = ClubRow & {
+    applicationId: string;
+    status: string;
+    message: string;
+}

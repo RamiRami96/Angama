@@ -52,25 +52,25 @@ export class ApplicationsService {
         const club = clubs[0];
 
         if (!club) throw new NotFoundException('Club not found');
+        
         if (club.hostId !== userId) throw new ForbiddenException('Only the host can see requests');
+
 
         const items = await this.prisma.$queryRaw<RequestRow[]>`
             SELECT a.id, a."clubId", a.message, u.id AS "userId", u.name AS "userName",
                 ARRAY(
                     SELECT i.name FROM "Interest" i
-                    JOIN "_InterstToUser" iu ON iu."A" = i.id
+                    JOIN "_InterestToUser" iu ON iu."A" = i.id
                     WHERE iu."B" = u.id
                 ) AS interests
             FROM "Application" a
             JOIN "User" u ON u.id = a."userId"
-            LEFT JOIN "_InterestToUser" iu ON iu."B" = u.id
-            LEFT JOIN "Interest" i ON i.id = iu."A"
             WHERE a."clubId" = ${clubId} AND a.status = 'pending'
-            GROUP BY a."createdAt"
+            ORDER BY a."createdAt"
             LIMIT ${pageSize} OFFSET ${offset}
         `
 
-        const counts = await this.prisma.$queryRaw<{ total: number }[]>`
+        const counts = await this.prisma.$queryRaw<{ total: bigint }[]>`
             SELECT COUNT(*) AS total FROM "Application"
             WHERE "clubId" = ${clubId} AND status = 'pending'
         `
@@ -99,6 +99,7 @@ export class ApplicationsService {
         if (!request) throw new NotFoundException('Request not found');
         if (request.hostId !== userId) throw new ForbiddenException('Only the host can review requests');
         if (request.status !== 'pending') throw new ConflictException('Request already reviewed');
+        if (dto.status === 'approved' && request.isFull) throw new ConflictException('This club is full');
 
         const rows = await this.prisma.$queryRaw<Application[]>`
             UPDATE "Application"

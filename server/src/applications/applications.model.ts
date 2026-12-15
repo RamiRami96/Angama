@@ -4,5 +4,5 @@ export type RequestRow = {
     message: string;
     userId: string;
     userName: string;
-    interest: string[];
+    interests: string[];
 }

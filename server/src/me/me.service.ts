@@ -1,0 +1,124 @@
+import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { ApplicationRow, MeRow } from './me.model.js';
+import { UpdateMeDto } from './dto/update-me.dto.js';
+import { ClubRow } from '../clubs/clubs.model.js';
+
+@Injectable()
+export class MeService {
+    constructor(private readonly prisma: PrismaService) {}
+
+    async findMe(userId: string): Promise<MeRow> {
+        const rows = await this.prisma.$queryRaw<MeRow[]>`
+            SELECT u.id, u.name, u.email, u.city, u."avatarUrl",
+                ARRAY(SELECT i.name FROM "_InterestToUser" iu
+                    JOIN "Interest" i ON i.id = iu."A"
+                    WHERE iu."B" = u.id ORDER BY i.name) AS interests,
+                c.id AS "hostedClubId",
+                CASE WHEN c.id IS NULL THEN 'user' ELSE 'organizer' END AS role
+            FROM "User" u
+            LEFT JOIN "Club" c ON c."hostId" = u.id
+            WHERE u.id = ${userId}
+        `
+
+        const me = rows[0];
+
+        if (!me) throw new UnauthorizedException('Log in first');
+
+        return me
+    }
+
+    async update(userId: string, dto: UpdateMeDto): Promise<MeRow> {
+        const email = dto.email.toLowerCase();
+
+        await this.prisma.$transaction(async (tx) => {
+            const taken = await tx.$queryRaw<{ id: string }[]>`
+                SELECT id FROM "User" WHERE email = ${email} AND id != ${userId}
+            `
+
+            if (taken.length) throw new ConflictException('this email already registered');
+
+            const updated = await tx.$executeRaw`
+                UPDATE "User"
+                SET name = ${dto.name}, email = ${email}, city = ${dto.city}
+                WHERE id = ${userId}
+            `
+
+            if (!updated) throw new UnauthorizedException('Log in first');
+
+            await tx.$executeRaw`
+                DELETE FROM "_InterestToUser" WHERE "B" = ${userId}
+            `
+
+            await tx.$executeRaw`
+                INSERT INTO "_InterestToUser" ("A", "B")
+                SELECT id, ${userId} FROM "Interest"
+                WHERE name = ANY(${dto.interests})
+            `
+        })
+
+        return this.findMe(userId)
+    }
+
+    async findAllApplications(userId: string) {
+        const rows = await this.prisma.$queryRaw<ApplicationRow[]>`
+            SELECT a.id AS "applicationId", a.status, a.message,
+                c.id, c.type, c.title, c.description, c."startsAt", c."durationMin",
+                c.place, c.language, c.level, c."seatsTotal",
+                (SELECT CAST(COUNT(*) AS integer) FROM "Application" x
+                    WHERE x."clubId" = c.id AND x.status = 'approved') AS "seatsTaken",
+                ARRAY(SELECT i.name FROM "_ClubToInterest" ci
+                    JOIN "Interest" i ON i.id = ci."B"
+                    WHERE ci."A" = c.id ORDER BY i.name) AS interests,
+                u.id AS "organizerId",
+                u.name AS "organizerName",
+                a.status AS "myStatus"
+            FROM "Application" a
+            JOIN "Club" c ON c.id = a."clubId"
+            JOIN "User" u ON u.id = c."hostId"
+            WHERE a."userId" = ${userId}
+            ORDER BY a."createdAt" DESC
+        `
+
+        return rows.map(({ applicationId, status, message, ...club}) => ({
+            id: applicationId,
+            status,
+            message,
+            club
+        }))
+    }
+
+    async findGoing(userId: string, page: string | undefined) {
+        const pageSize = 5;
+        const pageNum = Math.max(Number(page) || 1, 1);
+        const offset = (pageNum - 1) * pageSize;
+
+        const items = await this.prisma.$queryRaw<ClubRow[]>`
+            SELECT c.id, c.type, c.title, c.description, c."startsAt",
+                c."durationMin", c.place, c.language, c.level, c."seatsTotal",
+                (SELECT CAST(COUNT(*) AS integer) FROM "Application" x
+                    WHERE x."clubId" = c.id AND x.status = 'approved') AS "seatsTaken",
+                ARRAY (SELECT i.name FROM "_ClubToInterest" ci
+                    JOIN "Interest" i ON i.id = ci."B"
+                    WHERE ci."A" = c.id ORDER BY i.name) AS interests,
+                u.id AS "organizerId",
+                u.name AS "organizerName",
+                a.status AS "myStatus"
+            FROM "Application" a
+            JOIN "Club" c ON c.id = a."clubId"
+            JOIN "User" u ON u.id = c."hostId"
+            WHERE a."userId" = ${userId} AND a.status = 'approved'
+            ORDER BY c."startsAt"
+            LIMIT ${pageSize} OFFSET ${offset}    
+        `
+
+        const counts = await this.prisma.$queryRaw<{ total: bigint }[]>`
+            SELECT COUNT(*) AS total FROM "Application"
+            WHERE "userId" = ${userId} AND status = 'approved'
+        `
+
+        const total = Number(counts[0].total);
+
+        return { items, nextPage: offset + pageSize < total ? pageNum + 1 : null, total }
+    }
+}

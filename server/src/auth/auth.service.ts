@@ -31,7 +31,7 @@ export class AuthService {
 
             const row = rows[0];
 
-            if (!row) throw new ConflictException('this email is already registred')
+            if (!row) throw new ConflictException('this email is already registered')
 
             await tx.$executeRaw`
                 INSERT INTO "_InterestToUser" ("A", "B")
@@ -68,9 +68,9 @@ export class AuthService {
             throw new UnauthorizedException('Wrong email or password')
         }
 
-        const passwordComprassion = await bcrypt.compare(password, row.passwordHash); 
+        const passwordComparison = await bcrypt.compare(password, row.passwordHash); 
 
-        if (!passwordComprassion) {
+        if (!passwordComparison) {
             throw new UnauthorizedException('Wrong email or password')
         }
 
