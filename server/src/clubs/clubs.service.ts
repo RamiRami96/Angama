@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Club } from '../generated/prisma/client.js';
 import type { CreateClubDto } from './dto/create-club.dto.js';
@@ -38,12 +38,13 @@ export class ClubsService {
             END AS "myStatus"
             FROM "Club" c
             JOIN "User" u ON u.id = c."hostId"
-            WHERE c.type = COALESCE(${type}, c.type)
+            WHERE c."startsAt" > (NOW() AT TIME ZONE 'UTC')
+                AND c.type = COALESCE(${type}, c.type)
                 AND c.language = COALESCE(${language}, c.language)
                 AND DATE(c."startsAt") = COALESCE(${date}, DATE(c."startsAt"))
                 AND (c.title || ' ' || c.place || ' ' || u.name) ILIKE ${search}
                 AND (NOT ${online} OR c.place = 'Online')
-                AND (NOT ${week} OR c."startsAt" BETWEEN NOW() AND NOW() + INTERVAL '7 days')
+                AND (NOT ${week} OR c."startsAt" <= (NOW() AT TIME ZONE 'UTC') + INTERVAL '7 days')
                 AND (NOT ${freeSeats} OR (SELECT CAST(COUNT(*) AS integer)
                     FROM "Application" x
                     WHERE x."clubId" = c.id AND x.status = 'approved') < c."seatsTotal")
@@ -88,6 +89,8 @@ export class ClubsService {
     }
 
     async create(dto: CreateClubDto, userId: string) {
+        if (new Date(dto.startsAt) <= new Date()) throw new BadRequestException('Pick a time in the future')
+
         const clubId = await this.prisma.$transaction(async (tx) => {
             const rows = await tx.$queryRaw<Club[]>`
                 INSERT INTO "Club" 

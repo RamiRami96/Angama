@@ -10,8 +10,9 @@ export class ApplicationsService {
     constructor(private readonly prisma: PrismaService) {}
 
     async apply(clubId: string, userId: string, dto: ApplyDto) {
-        const clubs = await this.prisma.$queryRaw<{ hostId: string, isFull: boolean }[]>`
+        const clubs = await this.prisma.$queryRaw<{ hostId: string, isFull: boolean, hasStarted: boolean }[]>`
             SELECT c."hostId",
+                   c."startsAt" <= (NOW() AT TIME ZONE 'UTC') AS "hasStarted",
                    c."seatsTotal" <= (SELECT CAST(COUNT(*) AS integer)
                        FROM "Application" x
                        WHERE x."clubId" = c.id AND x.status = 'approved') AS "isFull"
@@ -23,6 +24,7 @@ export class ApplicationsService {
 
         if (!club) throw new NotFoundException('Club not found');
         if (club.hostId === userId) throw new BadRequestException('You host this club');
+        if (club.hasStarted) throw new BadRequestException('This club has already started');
         if (club.isFull) throw new ConflictException('This club is full');
 
         const rows = await this.prisma.$queryRaw<Application[]>`

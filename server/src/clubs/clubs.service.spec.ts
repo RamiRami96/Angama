@@ -1,4 +1,4 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { ClubsService } from './clubs.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { ClubFiltersDto } from './dto/club-filters.dto.js';
@@ -132,7 +132,7 @@ describe('ClubsService', () => {
       title: 'Zebra',
       description: 'Talk',
       type: 'speaking',
-      startsAt: '2026-12-20T12:00:00.000Z',
+      startsAt: '2099-12-20T12:00:00.000Z',
       durationMin: 60,
       seatsTotal: 6,
       language: 'English',
@@ -155,7 +155,7 @@ describe('ClubsService', () => {
       const values = firstCallValues();
       expect(values[0]).toBe('u1');
       expect(values[3]).toBe('Talk');
-      expect(values[4]).toEqual(new Date('2026-12-20T12:00:00.000Z'));
+      expect(values[4]).toEqual(new Date('2099-12-20T12:00:00.000Z'));
     });
 
     it('links the interests and returns the full club from findOne', async () => {
@@ -186,6 +186,13 @@ describe('ClubsService', () => {
 
       await expect(service.create(dto, 'u1')).rejects.toThrow(ConflictException);
       expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('throws 400 for a start time in the past and writes nothing', async () => {
+      await expect(service.create({ ...dto, startsAt: '2020-01-01T10:00:00.000Z' }, 'u1')).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
     });
 
     it('skips linking when there are no interests', async () => {

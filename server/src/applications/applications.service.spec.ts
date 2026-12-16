@@ -36,6 +36,13 @@ describe('ApplicationsService', () => {
       expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
     });
 
+    it('throws 400 when the club has already started and does not insert', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'host', isFull: false, hasStarted: true }]);
+
+      await expect(service.apply('c1', 'u1', { message: 'hi' })).rejects.toThrow('This club has already started');
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    });
+
     it('throws 409 when the user already applied', async () => {
       prisma.$queryRaw
         .mockResolvedValueOnce([{ hostId: 'host', isFull: false }])

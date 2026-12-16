@@ -1,8 +1,8 @@
-import { ArrayUnique, IsArray, IsIn, IsInt, IsISO8601, IsNotEmpty, IsString, Min } from "class-validator";
+import { ArrayUnique, IsArray, IsIn, IsInt, IsISO8601, IsNotEmpty, IsString, MaxLength, Min } from "class-validator";
 
 export class CreateClubDto {
-    @IsString() @IsNotEmpty() title!: string;
-    @IsString() @IsNotEmpty() description!: string;
+    @IsString() @IsNotEmpty() @MaxLength(60) title!: string;
+    @IsString() @IsNotEmpty() @MaxLength(500) description!: string;
     @IsIn(['speaking', 'game']) type!: 'speaking' | 'game';
     @IsISO8601() startsAt!: string;
     @IsInt() @Min(1) durationMin!: number;

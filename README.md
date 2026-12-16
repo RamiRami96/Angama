@@ -5,6 +5,27 @@ React Native + Expo (managed), Expo Router, NativeWind, TanStack Query, React Ho
 
 ## Setup
 
+Start the server first, then the app.
+
+### Server
+
+You need Node.js 24, pnpm and a running PostgreSQL (for example Postgres.app).
+
+```bash
+cd server
+pnpm install
+cp .env.example .env               # then set your database user, password and port
+pnpm exec prisma migrate deploy    # creates the database and tables, adds the interests
+pnpm exec prisma generate          # builds the Prisma client
+pnpm start:dev                     # http://localhost:3000
+```
+
+Run `migrate deploy` and `generate` again after you pull new migrations or change the schema.
+
+Other commands: `pnpm test` (Vitest), `pnpm lint`, `pnpm build`.
+
+### App
+
 ```bash
 cd client
 npm install
@@ -16,22 +37,16 @@ Other commands: `npm test` (Jest), `npm run typecheck` (tsc).
 
 ## Environment variables
 
-| Variable | Meaning |
-| --- | --- |
-| `EXPO_PUBLIC_API_URL` | Base URL of the Nest.js API, for example `http://localhost:3000` |
-| `EXPO_PUBLIC_USE_MOCKS` | `true` = every API function returns in-memory mock data after a short delay |
-| `EXPO_PUBLIC_MOCK_AUTOLOGIN` | `true` = in mock mode, start signed in as the demo user |
+| File | Variable | Meaning |
+| --- | --- | --- |
+| `server/.env` | `DATABASE_URL` | PostgreSQL connection string |
+| `server/.env` | `JWT_SECRET` | Secret that signs login tokens |
+| `server/.env` | `PUBLIC_URL` | Base address saved in photo links |
+| `server/.env` | `PORT` | Server port, 3000 by default |
+| `client/.env` | `EXPO_PUBLIC_API_URL` | Base URL of the server, for example `http://localhost:3000` |
 
-Mock mode demo accounts (password `password123`):
-
-| Account | Role |
-| --- | --- |
-| `aidar@example.com` | user: going to 12 clubs, 1 pending and 1 declined application |
-| `mira@example.com` | organizer: hosts one club with 12 pending requests |
-
-Set `EXPO_PUBLIC_MOCK_AUTOLOGIN=true` (user) or `organizer` to start already signed in (mock mode only).
-Type `error` in the clubs search to see the error state. A new sign-up starts with an empty profile.
-Mock data lives in memory, so it resets when the app reloads.
+On a real phone, `localhost` means the phone itself. Put your computer's IP address in
+`PUBLIC_URL` and `EXPO_PUBLIC_API_URL`.
 
 ## Folder map (Feature-Sliced Design)
 
@@ -47,7 +62,7 @@ src/
   features/      one user action: form, mutation hook, schema
   entities/      data types, key factories, query hooks, small helpers
   shared/
-    api/         fetch client, token storage, endpoint functions, API types, mock data
+    api/         fetch client, token storage, endpoint functions, API types
     ui/          Screen, GlassCard, Button, Chip, Toast, Skeleton ...
     lib/         toggleItem, form error helpers, shared Zod field rules
     config/      env values
