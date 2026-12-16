@@ -9,7 +9,8 @@ describe('ClubsService', () => {
   let service: ClubsService;
 
   // values passed into the first $queryRaw call (the first argument is the SQL text)
-  const firstCallValues = () => prisma.$queryRaw.mock.calls[0].slice(1);
+  const valuesOf = (call: number) => prisma.$queryRaw.mock.calls[call].slice(1);
+  const firstCallValues = () => valuesOf(0);
 
   beforeEach(() => {
     vi.resetAllMocks();
@@ -177,7 +178,7 @@ describe('ClubsService', () => {
       await service.create(dto, 'u1');
 
       // 2nd query is findOne: u1 twice for myStatus, then the club id
-      expect(prisma.$queryRaw.mock.calls[1].slice(1)).toEqual(['u1', 'u1', 'c1']);
+      expect(valuesOf(1)).toEqual(['u1', 'u1', 'c1']);
     });
 
     it('does not load the club when creating failed', async () => {

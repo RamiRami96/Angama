@@ -74,7 +74,8 @@ export class MeService {
             SELECT a.id AS "applicationId", a.status, a.message,
                 c.id, c.type, c.title, c.description, c."startsAt", c."durationMin",
                 c.place, c.language, c.level, c."seatsTotal",
-                (SELECT CAST(COUNT(*) AS integer) FROM "Application" x
+                (SELECT CAST(COUNT(*) AS integer)
+                    FROM "Application" x
                     WHERE x."clubId" = c.id AND x.status = 'approved') AS "seatsTaken",
                 ARRAY(SELECT i.name FROM "_ClubToInterest" ci
                     JOIN "Interest" i ON i.id = ci."B"
@@ -105,7 +106,8 @@ export class MeService {
         const rows = await this.prisma.$queryRaw<ClubRow[]>`
             SELECT c.id, c.type, c.title, c.description, c."startsAt",
                 c."durationMin", c.place, c.language, c.level, c."seatsTotal",
-                (SELECT CAST(COUNT(*) AS integer) FROM "Application" x
+                (SELECT CAST(COUNT(*) AS integer)
+                    FROM "Application" x
                     WHERE x."clubId" = c.id AND x.status = 'approved') AS "seatsTaken",
                 ARRAY (SELECT i.name FROM "_ClubToInterest" ci
                     JOIN "Interest" i ON i.id = ci."B"

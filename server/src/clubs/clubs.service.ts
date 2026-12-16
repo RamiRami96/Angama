@@ -22,7 +22,9 @@ export class ClubsService {
         const rows = await this.prisma.$queryRaw<ClubRow[]>`
             SELECT c.id, c.type, c.title, c.description, c."startsAt", c."durationMin",
                 c.place, c.language, c.level, c."seatsTotal",
-                CAST(COUNT(a.id) AS integer) AS "seatsTaken",
+                (SELECT CAST(COUNT(*) AS integer)
+                    FROM "Application" x
+                    WHERE x."clubId" = c.id AND x.status = 'approved') AS "seatsTaken",
                 ARRAY(Select i.name FROM "_ClubToInterest" ci
                     JOIN "Interest" i ON i.id = ci."B"
                     WHERE ci."A" = c.id ORDER BY i.name) AS interests,
@@ -36,15 +38,15 @@ export class ClubsService {
             END AS "myStatus"
             FROM "Club" c
             JOIN "User" u ON u.id = c."hostId"
-            LEFT JOIN "Application" a ON a."clubId" = c.id AND a.status = 'approved'
             WHERE c.type = COALESCE(${type}, c.type)
                 AND c.language = COALESCE(${language}, c.language)
                 AND DATE(c."startsAt") = COALESCE(${date}, DATE(c."startsAt"))
                 AND (c.title || ' ' || c.place || ' ' || u.name) ILIKE ${search}
                 AND (NOT ${online} OR c.place = 'Online')
-                AND (NOT ${week} OR c."startsAt" BETWEEN NOW() and NOW() + INTERVAL '7 days')
-            GROUP BY c.id, u.id
-            HAVING NOT ${freeSeats} OR COUNT(a.id) < c."seatsTotal"
+                AND (NOT ${week} OR c."startsAt" BETWEEN NOW() AND NOW() + INTERVAL '7 days')
+                AND (NOT ${freeSeats} OR (SELECT CAST(COUNT(*) AS integer)
+                    FROM "Application" x
+                    WHERE x."clubId" = c.id AND x.status = 'approved') < c."seatsTotal")
             ORDER BY c."startsAt"
         `
 
@@ -58,7 +60,9 @@ export class ClubsService {
         const rows = await this.prisma.$queryRaw<ClubRow[]>`
             SELECT c.id, c.type, c.title, c.description, c."startsAt", c."durationMin",
                 c.place, c.language, c.level, c."seatsTotal",
-                CAST(COUNT(a.id) AS integer) AS "seatsTaken",
+                (SELECT CAST(COUNT(*) AS integer)
+                    FROM "Application" x
+                    WHERE x."clubId" = c.id AND x.status = 'approved') AS "seatsTaken",
                 ARRAY(SELECT i.name FROM "_ClubToInterest" ci
                     JOIN "Interest" i ON i.id = ci."B"
                     WHERE ci."A" = c.id ORDER BY i.name) AS interests,
@@ -72,9 +76,7 @@ export class ClubsService {
             END AS "myStatus"
             FROM "Club" c
             JOIN "User" u ON u.id = c."hostId"
-            LEFT JOIN "Application" a ON a."clubId" = c.id AND a.status = 'approved'
             WHERE c.id = ${id}
-            GROUP BY c.id, u.id
         `
         const club = rows[0]
 

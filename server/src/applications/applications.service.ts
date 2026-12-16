@@ -12,10 +12,9 @@ export class ApplicationsService {
     async apply(clubId: string, userId: string, dto: ApplyDto) {
         const clubs = await this.prisma.$queryRaw<{ hostId: string, isFull: boolean }[]>`
             SELECT c."hostId",
-                   c."seatsTotal" <= (
-                    SELECT COUNT(*) FROM "Application" a
-                    WHERE a."clubId" = c.id AND a.status = 'approved'
-                    ) AS "isFull"
+                   c."seatsTotal" <= (SELECT CAST(COUNT(*) AS integer)
+                       FROM "Application" x
+                       WHERE x."clubId" = c.id AND x.status = 'approved') AS "isFull"
             FROM "Club" c
             WHERE c.id = ${clubId}
         `
@@ -88,34 +87,52 @@ export class ApplicationsService {
     }
 
     async review(requestId: string, userId: string, dto: ReviewDto): Promise<Application> {
-        const found = await this.prisma.$queryRaw<{ status: string; hostId: string; isFull: boolean }[]>`
-            SELECT a.status, c."hostId",
-                   c."seatsTotal" <= (
-                       SELECT COUNT(*) FROM "Application" x
-                       WHERE x."clubId" = c.id AND x.status = 'approved'
-                    ) AS "isFull"
-            FROM "Application" a
-            JOIN "Club" c ON c.id = a."clubId"
-            WHERE a.id = ${requestId}
-        `
+        return this.prisma.$transaction(async (tx) => {
+            // Lock the club row until this transaction ends, so two approvals
+            // for the same club run one after the other.
+            const found = await tx.$queryRaw<{ status: string; clubId: string; hostId: string }[]>`
+                SELECT a.status, a."clubId", c."hostId"
+                FROM "Application" a
+                JOIN "Club" c ON c.id = a."clubId"
+                WHERE a.id = ${requestId}
+                FOR UPDATE OF c
+            `
 
-        const request = found[0];
+            const request = found[0];
 
-        if (!request) throw new NotFoundException('Request not found');
-        if (request.hostId !== userId) throw new ForbiddenException('Only the host can review requests');
-        if (request.status !== 'pending') throw new ConflictException('Request already reviewed');
-        if (dto.status === 'approved' && request.isFull) throw new ConflictException('This club is full');
+            if (!request) throw new NotFoundException('Request not found');
+            if (request.hostId !== userId) throw new ForbiddenException('Only the host can review requests');
+            if (request.status !== 'pending') throw new ConflictException('Request already reviewed');
 
-        const rows = await this.prisma.$queryRaw<Application[]>`
-            UPDATE "Application"
-            SET status = ${dto.status}, "reviewedAt" = NOW()
-            WHERE id = ${requestId}
-            RETURNING *
-        `
+            if (dto.status === 'approved') {
+                // A separate statement AFTER the lock: it gets a fresh snapshot,
+                // so it sees approvals that committed while we were waiting.
+                const counts = await tx.$queryRaw<{ seatsTaken: number; seatsTotal: number }[]>`
+                    SELECT (SELECT CAST(COUNT(*) AS integer)
+                        FROM "Application" x
+                        WHERE x."clubId" = c.id AND x.status = 'approved') AS "seatsTaken", c."seatsTotal"
+                    FROM "Club" c
+                    WHERE c.id = ${request.clubId}
+                `
 
-        const row = rows[0];
+                if (counts[0].seatsTaken >= counts[0].seatsTotal) {
+                    throw new ConflictException('This club is full');
+                }
+            }
 
-        return row;
+            const rows = await tx.$queryRaw<Application[]>`
+                UPDATE "Application"
+                SET status = ${dto.status}, "reviewedAt" = NOW()
+                WHERE id = ${requestId} AND status = 'pending'
+                RETURNING *
+            `
+
+            const row = rows[0];
+
+            if (!row) throw new ConflictException('Request already reviewed');
+
+            return row;
+        })
     }
 
     async withdraw(applicationId: string, userId: string): Promise<Application> {

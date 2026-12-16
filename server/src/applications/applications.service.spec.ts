@@ -11,6 +11,8 @@ describe('ApplicationsService', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    // a transaction just runs its callback with the same mock (the real tx is a different connection)
+    prisma.$transaction.mockImplementation(async (callback) => callback(prisma));
     service = new ApplicationsService(prisma as unknown as PrismaService);
   });
 
@@ -109,7 +111,9 @@ describe('ApplicationsService', () => {
   });
 
   describe('review', () => {
-    const pending = { status: 'pending', hostId: 'host', isFull: false };
+    // 1st query: locks the club and reads the request; 2nd: seat count (approve only); last: the UPDATE
+    const pending = { status: 'pending', clubId: 'c1', hostId: 'host' };
+    const seats = (seatsTaken: number, seatsTotal: number) => [{ seatsTaken, seatsTotal }];
 
     it('throws 404 when the request does not exist', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([]);
@@ -130,29 +134,56 @@ describe('ApplicationsService', () => {
     });
 
     it('throws 409 when approving into a full club and does not update', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([{ ...pending, isFull: true }]);
+      prisma.$queryRaw.mockResolvedValueOnce([pending]).mockResolvedValueOnce(seats(5, 5));
 
       await expect(service.review('a1', 'host', { status: 'approved' })).rejects.toThrow('This club is full');
-      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
     });
 
-    it('still allows declining when the club is full', async () => {
+    it('counts seats for the request club after locking it', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([pending]).mockResolvedValueOnce(seats(5, 5));
+
+      await expect(service.review('a1', 'host', { status: 'approved' })).rejects.toThrow('This club is full');
+      expect(valuesOf(0)).toEqual(['a1']);
+      expect(valuesOf(1)).toEqual(['c1']);
+    });
+
+    it('still allows declining when the club is full, without counting seats', async () => {
       const updated = { id: 'a1', status: 'declined' };
-      prisma.$queryRaw
-        .mockResolvedValueOnce([{ ...pending, isFull: true }])
-        .mockResolvedValueOnce([updated]);
+      prisma.$queryRaw.mockResolvedValueOnce([pending]).mockResolvedValueOnce([updated]);
 
       await expect(service.review('a1', 'host', { status: 'declined' })).resolves.toEqual(updated);
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
     });
 
-    it('approves a pending request', async () => {
+    it('approves a pending request when a seat is free', async () => {
       const updated = { id: 'a1', status: 'approved' };
       prisma.$queryRaw
         .mockResolvedValueOnce([pending])
+        .mockResolvedValueOnce(seats(4, 5))
         .mockResolvedValueOnce([updated]);
 
       await expect(service.review('a1', 'host', { status: 'approved' })).resolves.toEqual(updated);
-      expect(valuesOf(1)).toEqual(['approved', 'a1']);
+      expect(valuesOf(2)).toEqual(['approved', 'a1']);
+    });
+
+    it('throws 409 when the UPDATE matched nothing (someone reviewed it first)', async () => {
+      prisma.$queryRaw
+        .mockResolvedValueOnce([pending])
+        .mockResolvedValueOnce(seats(0, 5))
+        .mockResolvedValueOnce([]);
+
+      await expect(service.review('a1', 'host', { status: 'approved' })).rejects.toThrow('Request already reviewed');
+    });
+
+    it('runs every query inside the transaction', async () => {
+      const tx = { $queryRaw: vi.fn().mockResolvedValueOnce([pending]).mockResolvedValueOnce([{ id: 'a1' }]) };
+      prisma.$transaction.mockImplementation(async (callback) => callback(tx));
+
+      await service.review('a1', 'host', { status: 'declined' });
+
+      expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
     });
   });
 

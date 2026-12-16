@@ -1,9 +1,11 @@
 import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import type { JwtService } from '@nestjs/jwt';
 import { AuthGuard } from './auth.guard.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
 
 describe('AuthGuard', () => {
   const jwt = { verifyAsync: vi.fn() };
+  const prisma = { $queryRaw: vi.fn() };
   let guard: AuthGuard;
 
   const contextWith = (request: object) =>
@@ -11,7 +13,7 @@ describe('AuthGuard', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    guard = new AuthGuard(jwt as unknown as JwtService);
+    guard = new AuthGuard(jwt as unknown as JwtService, prisma as unknown as PrismaService);
   });
 
   it('rejects a request without Authorization header', async () => {
@@ -40,10 +42,20 @@ describe('AuthGuard', () => {
 
   it('accepts a valid token and stores the user id on the request', async () => {
     jwt.verifyAsync.mockResolvedValue({ sub: 'u1' });
+    prisma.$queryRaw.mockResolvedValue([{ id: 'u1' }]);
     const request: { headers: object; userId?: string } = { headers: { authorization: 'Bearer good' } };
 
     await expect(guard.canActivate(contextWith(request))).resolves.toBe(true);
     expect(jwt.verifyAsync).toHaveBeenCalledWith('good');
     expect(request.userId).toBe('u1');
+  });
+
+  it('rejects a valid token when the user no longer exists', async () => {
+    jwt.verifyAsync.mockResolvedValue({ sub: 'gone' });
+    prisma.$queryRaw.mockResolvedValue([]);
+    const request: { headers: object; userId?: string } = { headers: { authorization: 'Bearer good' } };
+
+    await expect(guard.canActivate(contextWith(request))).rejects.toThrow(UnauthorizedException);
+    expect(request.userId).toBeUndefined();
   });
 });
