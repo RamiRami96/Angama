@@ -22,12 +22,12 @@ describe('ClubsService', () => {
     it('nests the organizer inside each club', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([
         { id: 'c1', title: 'Zebra', organizerId: 'h1', organizerName: 'Hosty' },
-        { id: 'c2', title: 'Mafia', organizerId: 'h2', organizerName: 'Dana' },
+        { id: 'c2', title: 'Debate Night', organizerId: 'h2', organizerName: 'Dana' },
       ]);
 
       await expect(service.findAll({} as ClubFiltersDto, 'u1')).resolves.toEqual([
         { id: 'c1', title: 'Zebra', organizer: { id: 'h1', name: 'Hosty' } },
-        { id: 'c2', title: 'Mafia', organizer: { id: 'h2', name: 'Dana' } },
+        { id: 'c2', title: 'Debate Night', organizer: { id: 'h2', name: 'Dana' } },
       ]);
     });
 
@@ -59,18 +59,18 @@ describe('ClubsService', () => {
 
       await service.findAll({} as ClubFiltersDto, 'u1');
 
-      expect(firstCallValues()).toEqual(['u1', 'u1', null, null, null, '%%', false, false, false]);
+      expect(firstCallValues()).toEqual(['u1', 'u1', null, null, '%%', false, false, false]);
     });
 
     it('passes the filters through', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([]);
 
       await service.findAll(
-        { type: 'game', language: 'German', date: '2026-12-20', online: 'true', week: 'true', freeSeats: 'true' },
+        { language: 'German', date: '2026-12-20', online: 'true', week: 'true', freeSeats: 'true' },
         'u1',
       );
 
-      expect(firstCallValues()).toEqual(['u1', 'u1', 'game', 'German', '2026-12-20', '%%', true, true, true]);
+      expect(firstCallValues()).toEqual(['u1', 'u1', 'German', '2026-12-20', '%%', true, true, true]);
     });
 
     it('turns on only the online filter when only online is sent', async () => {
@@ -79,7 +79,7 @@ describe('ClubsService', () => {
       await service.findAll({ online: 'true' }, 'u1');
 
       // [online, week, freeSeats]
-      expect(firstCallValues().slice(6)).toEqual([true, false, false]);
+      expect(firstCallValues().slice(5)).toEqual([true, false, false]);
     });
 
     it('turns on only the week filter when only week is sent', async () => {
@@ -87,7 +87,7 @@ describe('ClubsService', () => {
 
       await service.findAll({ week: 'true' }, 'u1');
 
-      expect(firstCallValues().slice(6)).toEqual([false, true, false]);
+      expect(firstCallValues().slice(5)).toEqual([false, true, false]);
     });
 
     it('trims the search text and wraps it in %', async () => {
@@ -131,7 +131,6 @@ describe('ClubsService', () => {
     const dto: CreateClubDto = {
       title: 'Zebra',
       description: 'Talk',
-      type: 'speaking',
       startsAt: '2099-12-20T12:00:00.000Z',
       durationMin: 60,
       seatsTotal: 6,
@@ -154,8 +153,8 @@ describe('ClubsService', () => {
 
       const values = firstCallValues();
       expect(values[0]).toBe('u1');
-      expect(values[3]).toBe('Talk');
-      expect(values[4]).toEqual(new Date('2099-12-20T12:00:00.000Z'));
+      expect(values[2]).toBe('Talk');
+      expect(values[3]).toEqual(new Date('2099-12-20T12:00:00.000Z'));
     });
 
     it('links the interests and returns the full club from findOne', async () => {

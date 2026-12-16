@@ -72,7 +72,7 @@ export class MeService {
     async findAllApplications(userId: string) {
         const rows = await this.prisma.$queryRaw<ApplicationRow[]>`
             SELECT a.id AS "applicationId", a.status, a.message,
-                c.id, c.type, c.title, c.description, c."startsAt", c."durationMin",
+                c.id, c.title, c.description, c."startsAt", c."durationMin",
                 c.place, c.language, c.level, c."seatsTotal",
                 (SELECT CAST(COUNT(*) AS integer)
                     FROM "Application" x
@@ -104,7 +104,7 @@ export class MeService {
         const offset = (pageNum - 1) * pageSize;
 
         const rows = await this.prisma.$queryRaw<ClubRow[]>`
-            SELECT c.id, c.type, c.title, c.description, c."startsAt",
+            SELECT c.id, c.title, c.description, c."startsAt",
                 c."durationMin", c.place, c.language, c.level, c."seatsTotal",
                 (SELECT CAST(COUNT(*) AS integer)
                     FROM "Application" x

@@ -6,7 +6,6 @@ describe('CreateClubDto', () => {
   const valid = {
     title: 'Zebra',
     description: 'A description here',
-    type: 'speaking',
     startsAt: '2099-12-20T12:00:00.000Z',
     durationMin: 60,
     seatsTotal: 6,

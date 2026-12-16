@@ -1,6 +1,6 @@
 # äñgämä
 
-Mobile app for speaking clubs and social games (Mafia, Werewolf, board games).
+Mobile app for organizing speaking clubs.
 React Native + Expo (managed), Expo Router, NativeWind, TanStack Query, React Hook Form + Zod.
 
 ## Setup

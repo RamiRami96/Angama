@@ -2,7 +2,6 @@
 -- Enum types
 -- ============================================================
 
-CREATE TYPE "ClubType" AS ENUM ('speaking', 'game');
 CREATE TYPE "ApplicationStatus" AS ENUM ('pending', 'approved', 'declined');
 
 
@@ -23,7 +22,6 @@ CREATE TABLE "User" (
 CREATE TABLE "Club" (
     id             UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
     "hostId"       UUID         NOT NULL UNIQUE REFERENCES "User"(id) ON DELETE CASCADE,
-    type           "ClubType"   NOT NULL,
     title          TEXT         NOT NULL,
     description    TEXT         NOT NULL,
     "startsAt"     TIMESTAMPTZ  NOT NULL,

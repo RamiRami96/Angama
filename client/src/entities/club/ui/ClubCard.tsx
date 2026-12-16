@@ -5,7 +5,6 @@ import { colors, glassShadow } from '@/shared/theme';
 import { AnimatedPressable, Avatar, GlassBackground } from '@/shared/ui';
 import { formatClubWhen } from '../lib/formatClubDate';
 import { getSeatsLeft, getSeatsText } from '../lib/getSeatsText';
-import { ClubTypeChip } from './ClubTypeChip';
 
 type Props = { club: Club; onPress: () => void };
 
@@ -21,8 +20,8 @@ export function ClubCard({ club, onPress }: Props) {
     >
       <View className="gap-2.5 overflow-hidden rounded-card border border-glass-border p-4">
         <GlassBackground strong />
-        <View className="flex-row items-center justify-between">
-          <ClubTypeChip type={club.type} />
+        <View className="flex-row items-center justify-between gap-3">
+          <Text className="flex-1 text-headline text-ink">{club.title}</Text>
           {isFull ? (
             <View className="h-7 justify-center rounded-pill bg-ink-soft px-3">
               <Text className="text-caption font-semibold text-muted">Full</Text>
@@ -31,7 +30,6 @@ export function ClubCard({ club, onPress }: Props) {
             <Text className="text-caption font-semibold text-ink">{getSeatsText(club)}</Text>
           )}
         </View>
-        <Text className="text-headline text-ink">{club.title}</Text>
         <View className="flex-row items-center gap-3.5">
           <View className="flex-row items-center gap-1.5">
             <Calendar size={16} color={colors.muted} />

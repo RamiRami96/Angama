@@ -10,7 +10,6 @@ export class ClubsService {
     constructor(private readonly prisma: PrismaService) {}
 
     async findAll(filters: ClubFiltersDto, userId: string) {
-        const type = filters.type ?? null;
         const language = filters.language ?? null;
         const date = filters.date ?? null;
         const freeSeats = filters.freeSeats === 'true';
@@ -20,7 +19,7 @@ export class ClubsService {
         const search = `%${(filters.search?.trim() ?? '').replace(/[\\%_]/g, '\\$&')}%`;
 
         const rows = await this.prisma.$queryRaw<ClubRow[]>`
-            SELECT c.id, c.type, c.title, c.description, c."startsAt", c."durationMin",
+            SELECT c.id, c.title, c.description, c."startsAt", c."durationMin",
                 c.place, c.language, c.level, c."seatsTotal",
                 (SELECT CAST(COUNT(*) AS integer)
                     FROM "Application" x
@@ -39,7 +38,6 @@ export class ClubsService {
             FROM "Club" c
             JOIN "User" u ON u.id = c."hostId"
             WHERE c."startsAt" > (NOW() AT TIME ZONE 'UTC')
-                AND c.type = COALESCE(${type}, c.type)
                 AND c.language = COALESCE(${language}, c.language)
                 AND DATE(c."startsAt") = COALESCE(${date}, DATE(c."startsAt"))
                 AND (c.title || ' ' || c.place || ' ' || u.name) ILIKE ${search}
@@ -59,7 +57,7 @@ export class ClubsService {
 
     async findOne(id: string, userId: string) {
         const rows = await this.prisma.$queryRaw<ClubRow[]>`
-            SELECT c.id, c.type, c.title, c.description, c."startsAt", c."durationMin",
+            SELECT c.id, c.title, c.description, c."startsAt", c."durationMin",
                 c.place, c.language, c.level, c."seatsTotal",
                 (SELECT CAST(COUNT(*) AS integer)
                     FROM "Application" x
@@ -94,9 +92,9 @@ export class ClubsService {
         const clubId = await this.prisma.$transaction(async (tx) => {
             const rows = await tx.$queryRaw<Club[]>`
                 INSERT INTO "Club" 
-                    (id, "hostId", type, title, description, "startsAt", "durationMin", place, language, "seatsTotal")
+                    (id, "hostId", title, description, "startsAt", "durationMin", place, language, "seatsTotal")
                 VALUES
-                    (gen_random_uuid(), ${userId}, ${dto.type}, ${dto.title}, ${dto.description}, ${new Date(dto.startsAt)}, ${dto.durationMin}, ${dto.place}, ${dto.language}, ${dto.seatsTotal})
+                    (gen_random_uuid(), ${userId}, ${dto.title}, ${dto.description}, ${new Date(dto.startsAt)}, ${dto.durationMin}, ${dto.place}, ${dto.language}, ${dto.seatsTotal})
                 ON CONFLICT ("hostId") DO NOTHING
                 RETURNING *
             `

@@ -1,5 +1,4 @@
 export type Role = 'user' | 'organizer';
-export type ClubType = 'speaking' | 'game';
 export type MyStatus = 'none' | 'pending' | 'approved' | 'declined' | 'host';
 export type ReviewStatus = 'approved' | 'declined';
 
@@ -16,7 +15,6 @@ export type User = {
 
 export type Club = {
   id: string;
-  type: ClubType;
   title: string;
   description: string;
   startsAt: string;
@@ -53,7 +51,6 @@ export type RegisterInput = LoginInput & { name: string; interests: string[] };
 export type UpdateProfileInput = Pick<User, 'name' | 'email' | 'city' | 'interests'>;
 
 export type ClubFilters = {
-  type?: ClubType;
   q?: string;
   online?: boolean;
   week?: boolean;
@@ -63,7 +60,6 @@ export type ClubFilters = {
 
 export type CreateClubInput = {
   title: string;
-  type: ClubType;
   description: string;
   startsAt: string;
   durationMin: number;

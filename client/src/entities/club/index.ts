@@ -1,4 +1,4 @@
-export type { Club, ClubType, ClubFilters, MyStatus } from '@/shared/api';
+export type { Club, ClubFilters, MyStatus } from '@/shared/api';
 export { clubKeys } from './model/keys';
 export { useClubs } from './model/useClubs';
 export { useClub } from './model/useClub';
@@ -16,7 +16,6 @@ export {
   getDateTile,
 } from './lib/formatClubDate';
 export { ClubCard } from './ui/ClubCard';
-export { ClubTypeChip } from './ui/ClubTypeChip';
 export { ClubFacts } from './ui/ClubFacts';
 export { ClubAbout } from './ui/ClubAbout';
 export { OrganizerCard } from './ui/OrganizerCard';

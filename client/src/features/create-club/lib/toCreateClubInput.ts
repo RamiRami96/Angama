@@ -5,7 +5,6 @@ import { buildStartsAt } from './clubDate';
 export function toCreateClubInput(values: CreateClubValues): CreateClubInput {
   return {
     title: values.title.trim(),
-    type: values.type,
     description: values.description.trim(),
     startsAt: buildStartsAt(values.date, values.startTime) ?? '',
     durationMin: values.durationMin,

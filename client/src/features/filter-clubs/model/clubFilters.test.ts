@@ -3,7 +3,6 @@ import { buildClubFilters, initialFilterState } from './clubFilters';
 describe('buildClubFilters', () => {
   it('returns no filters for the initial state', () => {
     expect(buildClubFilters(initialFilterState)).toEqual({
-      type: undefined,
       q: undefined,
       week: undefined,
       online: undefined,
@@ -12,9 +11,9 @@ describe('buildClubFilters', () => {
     });
   });
 
-  it('maps the segment, trimmed search and chips', () => {
-    const filters = buildClubFilters({ search: '  mafia ', segment: 'game', active: ['online', 'english', 'week'] });
-    expect(filters).toMatchObject({ type: 'game', q: 'mafia', online: true, week: true, language: 'English' });
+  it('maps the trimmed search and chips', () => {
+    const filters = buildClubFilters({ search: '  debate ', active: ['online', 'english', 'week'] });
+    expect(filters).toMatchObject({ q: 'debate', online: true, week: true, language: 'English' });
     expect(filters.freeSeats).toBeUndefined();
   });
 });

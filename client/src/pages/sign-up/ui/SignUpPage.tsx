@@ -9,7 +9,7 @@ export function SignUpPage() {
       <Wordmark size="lg" />
       <View className="gap-1.5">
         <Text accessibilityRole="header" className="text-title text-ink">Create your account</Text>
-        <Text className="text-body text-placeholder">Join speaking clubs and social games near you.</Text>
+        <Text className="text-body text-placeholder">Join speaking clubs near you.</Text>
       </View>
       <RegisterForm />
       <Text className="text-center text-small text-placeholder">

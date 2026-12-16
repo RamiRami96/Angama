@@ -21,8 +21,8 @@ describe('ClubsController', () => {
   it('findAll passes the filters and the user id', async () => {
     service.findAll.mockResolvedValue(['club']);
 
-    await expect(controller.findAll({ type: 'game' }, req)).resolves.toEqual(['club']);
-    expect(service.findAll).toHaveBeenCalledWith({ type: 'game' }, 'u1');
+    await expect(controller.findAll({ online: 'true' }, req)).resolves.toEqual(['club']);
+    expect(service.findAll).toHaveBeenCalledWith({ online: 'true' }, 'u1');
   });
 
   it('findOne passes the club id and the user id', async () => {

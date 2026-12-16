@@ -1,9 +1,6 @@
 import { IsIn, IsISO8601, IsOptional, IsString, Matches } from "class-validator";
 
 export class ClubFiltersDto {
-    @IsOptional() @IsIn(['speaking', 'game'])
-    type?: 'speaking' | 'game';
-
     @IsOptional() @IsString()
     search?: string;
 

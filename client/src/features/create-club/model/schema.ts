@@ -10,7 +10,6 @@ export const SEATS_MAX = 30;
 export const createClubSchema = z
   .object({
     title: z.string().trim().min(3, 'Name is too short').max(60),
-    type: z.enum(['speaking', 'game']),
     description: z.string().trim().min(10, 'Tell people what to expect').max(500),
     date: z
       .string()
@@ -35,7 +34,6 @@ export type CreateClubValues = z.infer<typeof createClubSchema>;
 
 export const createClubDefaults: CreateClubValues = {
   title: '',
-  type: 'speaking',
   description: '',
   date: '',
   startTime: '',

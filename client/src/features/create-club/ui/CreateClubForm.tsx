@@ -4,7 +4,6 @@ import { INTERESTS } from '@/shared/lib';
 import { ChipGroup, Input, SegmentedControl } from '@/shared/ui';
 import { DURATIONS, LANGUAGES, type CreateClubValues } from '../model/schema';
 import { SeatsStepper } from './SeatsStepper';
-import { TypeToggle } from './TypeToggle';
 
 type Props = { control: Control<CreateClubValues>; errors: FieldErrors<CreateClubValues> };
 
@@ -16,9 +15,6 @@ export function CreateClubForm({ control, errors }: Props) {
     <View className="gap-4">
       <Controller control={control} name="title" render={({ field }) => (
         <Input label="Club name" placeholder="For example, Thursday Talk" value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} error={errors.title?.message} />
-      )} />
-      <Controller control={control} name="type" render={({ field }) => (
-        <TypeToggle value={field.value} onChange={field.onChange} />
       )} />
       <Controller control={control} name="description" render={({ field }) => (
         <Input multiline label="Description" placeholder="What will you do, and who is it for?" value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} error={errors.description?.message} />

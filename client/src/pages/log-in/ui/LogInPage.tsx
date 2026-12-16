@@ -13,7 +13,7 @@ export function LogInPage() {
       <KeyboardAvoidingView className="flex-1 justify-end" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View className="flex-1 justify-center gap-2 px-7">
           <Text accessibilityRole="header" className="text-display text-white">äñgämä</Text>
-          <Text className="text-body text-white">Speaking clubs and social games, near you.</Text>
+          <Text className="text-body text-white">Speaking clubs near you.</Text>
         </View>
         <View className="overflow-hidden rounded-t-sheet border-t border-glass-border px-5 pb-10 pt-7">
           <BlurView intensity={glass.blurIntensity} tint="light" style={StyleSheet.absoluteFill} />

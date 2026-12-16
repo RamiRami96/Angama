@@ -3,7 +3,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { Calendar, Clock, MapPin } from 'lucide-react-native';
 import {
-  ClubTypeChip,
   formatClubDateLong,
   formatClubTimeRange,
   type Club,
@@ -35,11 +34,11 @@ export function ClubHero({ club, mode }: { club: Club; mode: ClubViewMode }) {
           </Defs>
           <Circle cx="100%" cy="100%" r="60%" fill="url(#heroGlow)" />
         </Svg>
-        <View className="flex-row flex-wrap items-center gap-2">
-          <ClubTypeChip type={club.type} onDark />
-          {mode === 'going' ? <StatusChip kind="going" onDark /> : null}
-          {mode === 'host' ? <StatusChip kind="yourClub" onDark /> : null}
-        </View>
+        {mode === 'going' || mode === 'host' ? (
+          <View className="flex-row">
+            <StatusChip kind={mode === 'host' ? 'yourClub' : 'going'} onDark />
+          </View>
+        ) : null}
         <Text accessibilityRole="header" className="text-hero text-white">{club.title}</Text>
         <View className="gap-2">
           <Line icon={Calendar} text={formatClubDateLong(club.startsAt)} />

@@ -2,7 +2,7 @@ import { buildQuery } from './query';
 
 describe('buildQuery', () => {
   it('skips empty, false and undefined values', () => {
-    expect(buildQuery({ type: 'game', q: '', online: false, week: undefined })).toBe('?type=game');
+    expect(buildQuery({ language: 'English', q: '', online: false, week: undefined })).toBe('?language=English');
   });
 
   it('keeps true flags and numbers', () => {

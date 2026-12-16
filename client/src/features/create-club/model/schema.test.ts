@@ -17,7 +17,7 @@ const valid = {
 
 describe('createClubSchema', () => {
   it('has the defaults from the spec', () => {
-    expect(createClubDefaults).toMatchObject({ type: 'speaking', durationMin: 90, seats: 10, language: 'English' });
+    expect(createClubDefaults).toMatchObject({ durationMin: 90, seats: 10, language: 'English' });
   });
 
   it('accepts a complete future club', () => {
