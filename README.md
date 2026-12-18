@@ -76,3 +76,9 @@ form error helpers, filter and create-club mapping) and the Zod schemas.
 ## Changing the palette
 
 Edit `src/shared/theme/tokens.js`. Tailwind and the TypeScript code both read it.
+
+### End-to-end tests (server)
+
+`pnpm test:e2e` needs PostgreSQL running. It creates and migrates a separate database named like
+yours with `_test` added (`angama` becomes `angama_test`), so your development data is never touched.
+Tests run one file after another and empty the `User`, `Club` and `Application` tables before each test.
