@@ -25,7 +25,7 @@ describe('Security (e2e)', () => {
     });
 
     it('sets the headers on error responses too', async () => {
-      const res = await request(app.getHttpServer()).get('/me').expect(HttpStatus.UNAUTHORIZED);
+      const res = await request(app.getHttpServer()).get('/v1/me').expect(HttpStatus.UNAUTHORIZED);
 
       expect(res.headers['x-content-type-options']).toBe('nosniff');
     });
@@ -46,7 +46,7 @@ describe('Security (e2e)', () => {
       process.env.THROTTLE_DISABLED = 'true';
     });
 
-    const wrongLogin = () => request(app.getHttpServer()).post('/auth/login').send({ email: 'nobody@test.dev', password: 'wrong-password' });
+    const wrongLogin = () => request(app.getHttpServer()).post('/v1/auth/login').send({ email: 'nobody@test.dev', password: 'wrong-password' });
 
     it('allows 5 login attempts a minute and then answers 429', async () => {
       for (let i = 0; i < 5; i++) await wrongLogin().expect(HttpStatus.UNAUTHORIZED);
@@ -59,31 +59,31 @@ describe('Security (e2e)', () => {
 
     it('also blocks a correct password once the limit is used up', async () => {
       const body = { name: 'Dana', email: 'dana@test.dev', password: 'password123', interests: ['English'] };
-      await request(app.getHttpServer()).post('/auth/register').send(body).expect(HttpStatus.OK);
+      await request(app.getHttpServer()).post('/v1/auth/register').send(body).expect(HttpStatus.OK);
 
       for (let i = 0; i < 4; i++) await wrongLogin().expect(HttpStatus.UNAUTHORIZED);
-      await request(app.getHttpServer()).post('/auth/login').send(body).expect(HttpStatus.OK);
+      await request(app.getHttpServer()).post('/v1/auth/login').send(body).expect(HttpStatus.OK);
 
-      await request(app.getHttpServer()).post('/auth/login').send(body).expect(HttpStatus.TOO_MANY_REQUESTS);
+      await request(app.getHttpServer()).post('/v1/auth/login').send(body).expect(HttpStatus.TOO_MANY_REQUESTS);
     });
 
     it('limits register separately from login', async () => {
       for (let i = 0; i < 5; i++) await wrongLogin().expect(HttpStatus.UNAUTHORIZED);
 
       const res = await request(app.getHttpServer())
-        .post('/auth/register')
+        .post('/v1/auth/register')
         .send({ name: 'Dana', email: 'dana@test.dev', password: 'password123', interests: ['English'] });
 
       expect(res.status).toBe(HttpStatus.OK);
     });
 
     it('does not give other routes the strict login limit', async () => {
-      for (let i = 0; i < 20; i++) await request(app.getHttpServer()).get('/me').expect(HttpStatus.UNAUTHORIZED);
+      for (let i = 0; i < 20; i++) await request(app.getHttpServer()).get('/v1/me').expect(HttpStatus.UNAUTHORIZED);
     });
 
     it('still has a generous limit on every route', async () => {
       const statuses: number[] = [];
-      for (let i = 0; i < 101; i++) statuses.push((await request(app.getHttpServer()).get('/me')).status);
+      for (let i = 0; i < 101; i++) statuses.push((await request(app.getHttpServer()).get('/v1/me')).status);
 
       expect(statuses.slice(0, 100).every((status) => status === HttpStatus.UNAUTHORIZED)).toBe(true);
       expect(statuses[100]).toBe(HttpStatus.TOO_MANY_REQUESTS);

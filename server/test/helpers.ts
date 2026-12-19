@@ -32,7 +32,7 @@ export async function registerUser(app: INestApplication, name = 'Test User') {
   const email = `user${++counter}@test.dev`;
 
   const res = await request(app.getHttpServer())
-    .post('/auth/register')
+    .post('/v1/auth/register')
     .send({ name, email, password: 'password123', interests: ['English'] })
     .expect(HttpStatus.OK);
 
@@ -41,7 +41,7 @@ export async function registerUser(app: INestApplication, name = 'Test User') {
 
 export async function createClub(app: INestApplication, token: string, overrides: object = {}) {
   const res = await request(app.getHttpServer())
-    .post('/clubs')
+    .post('/v1/clubs')
     .set(authHeader(token))
     .send({
       title: 'Zebra',
@@ -62,14 +62,14 @@ export async function createClub(app: INestApplication, token: string, overrides
 
 export function apply(app: INestApplication, token: string, clubId: string) {
   return request(app.getHttpServer())
-    .post(`/clubs/${clubId}/applications`)
+    .post(`/v1/clubs/${clubId}/applications`)
     .set(authHeader(token))
     .send({ message: 'Please let me in' });
 }
 
 export function review(app: INestApplication, token: string, applicationId: string, status: 'approved' | 'declined') {
   return request(app.getHttpServer())
-    .patch(`/requests/${applicationId}`)
+    .patch(`/v1/requests/${applicationId}`)
     .set(authHeader(token))
     .send({ status });
 }

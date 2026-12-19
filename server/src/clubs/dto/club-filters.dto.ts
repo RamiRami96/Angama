@@ -1,24 +1,32 @@
+import { ApiPropertyOptional } from "@nestjs/swagger";
 import { IsIn, IsISO8601, IsOptional, IsString, Matches } from "class-validator";
 
 export class ClubFiltersDto {
+    @ApiPropertyOptional({ enum: ['speaking', 'game'] })
     @IsOptional() @IsIn(['speaking', 'game'])
     type?: 'speaking' | 'game';
 
+    @ApiPropertyOptional({ description: 'Searches the title, the place and the organizer name' })
     @IsOptional() @IsString()
     search?: string;
 
+    @ApiPropertyOptional({ enum: ['true'], description: 'Only online clubs' })
     @IsOptional() @IsIn(['true'])
     online?: 'true'
 
+    @ApiPropertyOptional({ enum: ['true'], description: 'Only clubs that start within 7 days' })
     @IsOptional() @IsIn(['true'])
     week?: 'true'
 
+    @ApiPropertyOptional({ enum: ['true'], description: 'Only clubs that still have free seats' })
     @IsOptional() @IsIn(['true'])
     freeSeats?: 'true'
 
+    @ApiPropertyOptional({ example: 'English' })
     @IsOptional() @IsString()
     language?: string
 
+    @ApiPropertyOptional({ example: '2030-01-15', description: 'Day of the club, YYYY-MM-DD' })
     @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({ strict: true })
     date?: string;
 }

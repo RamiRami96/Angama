@@ -94,3 +94,12 @@ Tests run one file after another and empty the `User`, `Club` and `Application` 
   - If an already used refresh token is sent again, all sessions of that user are closed.
   - `POST /auth/logout` with `{ "refreshToken": "..." }` ends that session and answers `204`.
   - Only a SHA-256 hash of each refresh token is stored in the `RefreshToken` table.
+
+### API documentation and versions (server)
+
+- **Docs:** start the server and open http://localhost:3000/docs. Press **Authorize** and paste the `token`
+  from `POST /v1/auth/login` to try the protected routes. The same description as JSON is at `/docs/json`.
+- **Versions:** every route lives under `/v1` (for example `/v1/clubs`). Only `GET /` is outside of any version.
+  When a change would break existing apps, give the changed routes `@Version('2')` and keep the `/v1` ones working.
+- **New routes:** give each one `@ApiOperation({ summary })`, `@ApiProperty` on its DTO fields and the answers it can
+  return. A test fails if a route has no summary or tag, or a protected route is not marked as needing a token.

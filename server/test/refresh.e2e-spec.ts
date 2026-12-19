@@ -10,9 +10,9 @@ describe('Refresh tokens (e2e)', () => {
   afterAll(() => closeTestApp(app));
   beforeEach(() => resetDb(app));
 
-  const refresh = (refreshToken: string) => request(app.getHttpServer()).post('/auth/refresh').send({ refreshToken });
-  const logout = (refreshToken: string) => request(app.getHttpServer()).post('/auth/logout').send({ refreshToken });
-  const login = (email: string) => request(app.getHttpServer()).post('/auth/login').send({ email, password: 'password123' });
+  const refresh = (refreshToken: string) => request(app.getHttpServer()).post('/v1/auth/refresh').send({ refreshToken });
+  const logout = (refreshToken: string) => request(app.getHttpServer()).post('/v1/auth/logout').send({ refreshToken });
+  const login = (email: string) => request(app.getHttpServer()).post('/v1/auth/login').send({ email, password: 'password123' });
 
   it('hands out a refresh token on register and on login', async () => {
     const { email, refreshToken } = await registerUser(app);
@@ -27,7 +27,7 @@ describe('Refresh tokens (e2e)', () => {
     const res = await refresh(refreshToken).expect(HttpStatus.OK);
 
     expect(res.body.refreshToken).not.toBe(refreshToken);
-    const me = await request(app.getHttpServer()).get('/me').set(authHeader(res.body.token)).expect(HttpStatus.OK);
+    const me = await request(app.getHttpServer()).get('/v1/me').set(authHeader(res.body.token)).expect(HttpStatus.OK);
     expect(me.body.id).toBe(id);
   });
 
@@ -77,7 +77,7 @@ describe('Refresh tokens (e2e)', () => {
   });
 
   it('refuses a request without a token', async () => {
-    await request(app.getHttpServer()).post('/auth/refresh').send({}).expect(HttpStatus.BAD_REQUEST);
+    await request(app.getHttpServer()).post('/v1/auth/refresh').send({}).expect(HttpStatus.BAD_REQUEST);
   });
 
   it('refuses a token whose user was deleted', async () => {

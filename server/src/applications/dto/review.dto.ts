@@ -1,5 +1,8 @@
+import { ApiProperty } from "@nestjs/swagger";
 import { IsIn } from "class-validator";
 
 export class ReviewDto {
-    @IsIn(['approved', 'declined']) status: 'approved' | 'declined';
+    @ApiProperty({ enum: ['approved', 'declined'] })
+    @IsIn(['approved', 'declined'])
+    status: 'approved' | 'declined';
 }

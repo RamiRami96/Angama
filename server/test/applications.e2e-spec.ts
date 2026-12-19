@@ -11,7 +11,7 @@ describe('Clubs and applications (e2e)', () => {
   beforeEach(() => resetDb(app));
 
   const getClub = (token: string, clubId: string) =>
-    request(app.getHttpServer()).get(`/clubs/${clubId}`).set(authHeader(token));
+    request(app.getHttpServer()).get(`/v1/clubs/${clubId}`).set(authHeader(token));
 
   describe('creating a club', () => {
     it('makes the creator the host', async () => {
@@ -33,7 +33,7 @@ describe('Clubs and applications (e2e)', () => {
       await createClub(app, host.token);
 
       await request(app.getHttpServer())
-        .post('/clubs')
+        .post('/v1/clubs')
         .set(authHeader(host.token))
         .send({
           title: 'Second', description: 'x', type: 'speaking', startsAt: new Date(Date.now() + 86_400_000).toISOString(),
@@ -47,7 +47,7 @@ describe('Clubs and applications (e2e)', () => {
       const guest = await registerUser(app);
       await createClub(app, host.token);
 
-      const list = await request(app.getHttpServer()).get('/clubs').set(authHeader(guest.token)).expect(200);
+      const list = await request(app.getHttpServer()).get('/v1/clubs').set(authHeader(guest.token)).expect(200);
 
       expect(list.body).toHaveLength(1);
       expect(list.body[0].myStatus).toBe('none');
@@ -97,7 +97,7 @@ describe('Clubs and applications (e2e)', () => {
       const application = (await apply(app, guest.token, club.id)).body;
 
       const requests = await request(app.getHttpServer())
-        .get(`/clubs/${club.id}/requests`)
+        .get(`/v1/clubs/${club.id}/requests`)
         .set(authHeader(host.token))
         .expect(200);
 
@@ -129,7 +129,7 @@ describe('Clubs and applications (e2e)', () => {
 
       await review(app, guest.token, application.id, 'approved').expect(403);
       await request(app.getHttpServer())
-        .get(`/clubs/${club.id}/requests`)
+        .get(`/v1/clubs/${club.id}/requests`)
         .set(authHeader(guest.token))
         .expect(403);
     });
@@ -148,7 +148,7 @@ describe('Clubs and applications (e2e)', () => {
       const host = await registerUser(app);
 
       await request(app.getHttpServer())
-        .patch('/requests/whatever')
+        .patch('/v1/requests/whatever')
         .set(authHeader(host.token))
         .send({ status: 'maybe' })
         .expect(400);
@@ -188,7 +188,7 @@ describe('Clubs and applications (e2e)', () => {
       const application = (await apply(app, member.token, club.id)).body;
       await review(app, host.token, application.id, 'approved').expect(200);
 
-      await request(app.getHttpServer()).delete(`/clubs/${club.id}/participation`).set(authHeader(member.token)).expect(200);
+      await request(app.getHttpServer()).delete(`/v1/clubs/${club.id}/participation`).set(authHeader(member.token)).expect(200);
 
       expect((await getClub(host.token, club.id)).body.seatsTaken).toBe(0);
     });
@@ -225,7 +225,7 @@ describe('Clubs and applications (e2e)', () => {
       const application = (await apply(app, guest.token, club.id)).body;
 
       await review(app, host.token, application.id, 'approved').expect(200);
-      await request(app.getHttpServer()).delete(`/applications/${application.id}`).set(authHeader(guest.token)).expect(404);
+      await request(app.getHttpServer()).delete(`/v1/applications/${application.id}`).set(authHeader(guest.token)).expect(404);
     });
 
     it('lets the owner withdraw a pending application and apply again', async () => {
@@ -234,7 +234,7 @@ describe('Clubs and applications (e2e)', () => {
       const club = await createClub(app, host.token);
       const application = (await apply(app, guest.token, club.id)).body;
 
-      await request(app.getHttpServer()).delete(`/applications/${application.id}`).set(authHeader(guest.token)).expect(200);
+      await request(app.getHttpServer()).delete(`/v1/applications/${application.id}`).set(authHeader(guest.token)).expect(200);
       await apply(app, guest.token, club.id).expect(201);
     });
   });

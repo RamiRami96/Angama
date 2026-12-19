@@ -1,37 +1,59 @@
 import { Body, Controller, Get, Patch, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { ApiBadRequestResponse, ApiBearerAuth, ApiBody, ApiConflictResponse, ApiConsumes, ApiOkResponse, ApiOperation, ApiQuery, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { MeService } from './me.service.js';
 import { UpdateMeDto } from './dto/update-me.dto.js';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AvatarFile } from './me.model.js';
+import { GoingPageResponse, MeResponse, MyApplicationResponse } from './dto/me.response.js';
+import { ErrorResponse } from '../common/error.response.js';
 
+@ApiTags('Me')
+@ApiBearerAuth()
+@ApiUnauthorizedResponse({ description: 'Missing or invalid access token', type: ErrorResponse })
 @UseGuards(AuthGuard)
 @Controller('me')
 export class MeController {
     constructor(private readonly meService: MeService) {}
 
     @Get()
+    @ApiOperation({ summary: 'Get your profile' })
+    @ApiOkResponse({ type: MeResponse })
     findMe(@Req() req: { userId: string }) {
         return this.meService.findMe(req.userId)
     }
 
     @Patch()
+    @ApiOperation({ summary: 'Update your profile', description: 'Replaces name, email, city and the whole list of interests.' })
+    @ApiOkResponse({ type: MeResponse })
+    @ApiBadRequestResponse({ description: 'The body is not valid', type: ErrorResponse })
+    @ApiConflictResponse({ description: 'This email belongs to another account', type: ErrorResponse })
     update(@Body() dto: UpdateMeDto, @Req() req: { userId: string }) {
         return this.meService.update(req.userId, dto)
     }
 
     @Get('applications')
+    @ApiOperation({ summary: 'List your applications', description: 'All statuses, newest first, each with its club.' })
+    @ApiOkResponse({ type: [MyApplicationResponse] })
     findApplications(@Req() req: { userId: string }) {
         return this.meService.findAllApplications(req.userId)
     }
 
     @Get('going')
+    @ApiOperation({ summary: 'List clubs you are approved for', description: 'Ordered by start time, 5 per page.' })
+    @ApiQuery({ name: 'page', required: false, example: 1, description: 'Page number, starting at 1' })
+    @ApiOkResponse({ type: GoingPageResponse })
     findGoing(@Query('page') page: string | undefined, @Req() req: { userId: string}) {
         return this.meService.findGoing(req.userId, page)
     }
 
     @Post('avatar')
     @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
+    @ApiOperation({ summary: 'Upload your photo', description: 'JPEG, PNG or WebP, up to 5 MB. The picture is served from the avatarUrl in your profile.' })
+    @ApiConsumes('multipart/form-data')
+    @ApiBody({ schema: { type: 'object', required: ['file'], properties: { file: { type: 'string', format: 'binary' } } } })
+    @ApiOkResponse({ type: MeResponse })
+    @ApiBadRequestResponse({ description: 'No file, or not a JPEG, PNG or WebP picture', type: ErrorResponse })
     uploadAvatar(@UploadedFile() file: AvatarFile | undefined, @Req() req: { userId: string }) {
         return this.meService.uploadAvatar(req.userId, file)
     }

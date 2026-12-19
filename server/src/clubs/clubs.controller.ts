@@ -1,31 +1,52 @@
 import { Body, Controller, Delete, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiCreatedResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiParam, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { ClubsService } from './clubs.service.js';
 import { Club } from '../generated/prisma/client.js';
 import { CreateClubDto } from './dto/create-club.dto.js';
 import { ClubFiltersDto } from './dto/club-filters.dto.js';
+import { ClubResponse, DeletedClubResponse } from './dto/club.response.js';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { ErrorResponse } from '../common/error.response.js';
 
+@ApiTags('Clubs')
+@ApiBearerAuth()
+@ApiUnauthorizedResponse({ description: 'Missing or invalid access token', type: ErrorResponse })
 @UseGuards(AuthGuard)
 @Controller('clubs')
 export class ClubsController {
     constructor(private readonly clubsService: ClubsService){}
 
     @Get()
+    @ApiOperation({ summary: 'List upcoming clubs', description: 'Only clubs that have not started yet, ordered by start time. All filters are optional and can be combined.' })
+    @ApiOkResponse({ type: [ClubResponse] })
+    @ApiBadRequestResponse({ description: 'A filter is not valid', type: ErrorResponse })
     findAll(@Query() filters: ClubFiltersDto, @Req() req: { userId: string }) {
         return this.clubsService.findAll(filters, req.userId)
     }
 
     @Get(':id')
+    @ApiOperation({ summary: 'Get one club' })
+    @ApiParam({ name: 'id', description: 'Club id' })
+    @ApiOkResponse({ type: ClubResponse })
+    @ApiNotFoundResponse({ description: 'No club with this id', type: ErrorResponse })
     findOne(@Param('id') id: string, @Req() req: { userId: string }) {
         return this.clubsService.findOne(id, req.userId)
     }
 
     @Post()
+    @ApiOperation({ summary: 'Create a club', description: 'The current user becomes the host. A user can host only one club.' })
+    @ApiCreatedResponse({ type: ClubResponse })
+    @ApiBadRequestResponse({ description: 'The body is not valid', type: ErrorResponse })
+    @ApiConflictResponse({ description: 'The user already hosts a club', type: ErrorResponse })
     create(@Body() dto: CreateClubDto, @Req() req: { userId: string }) {
         return this.clubsService.create(dto, req.userId)
     }
 
     @Delete(':id')
+    @ApiOperation({ summary: 'Delete your club', description: 'Also deletes all applications to it.' })
+    @ApiParam({ name: 'id', description: 'Club id' })
+    @ApiOkResponse({ type: DeletedClubResponse })
+    @ApiNotFoundResponse({ description: 'No club with this id that you host', type: ErrorResponse })
     remove(@Param('id') id: string, @Req() req: { userId: string }): Promise<Club> {
         return this.clubsService.remove(id, req.userId)
     }
