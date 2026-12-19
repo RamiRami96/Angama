@@ -9,6 +9,7 @@ import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './auth/auth.module.js';
 import { ApplicationsModule } from './applications/applications.module.js';
 import { MeModule } from './me/me.module.js';
+import { CacheModule } from './cache/cache.module.js';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
 import { RequestLoggerMiddleware } from './common/request-logger.middleware.js';
 
@@ -19,6 +20,7 @@ import { RequestLoggerMiddleware } from './common/request-logger.middleware.js';
       throttlers: [{ ttl: 60_000, limit: 100 }],
       skipIf: () => process.env.THROTTLE_DISABLED === 'true',
     }),
+    CacheModule,
     ClubsModule, PrismaModule, AuthModule, ApplicationsModule, MeModule],
   controllers: [AppController],
   providers: [

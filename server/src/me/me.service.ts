@@ -6,6 +6,7 @@ import { ClubRow } from '../clubs/clubs.model.js';
 import { randomUUID } from 'crypto';
 import { mkdir, writeFile } from 'fs/promises';
 import { join } from 'path';
+import { CacheService, CLUBS_CACHE } from '../cache/cache.service.js';
 
 const AVATAR_TYPES: Record<string, string> = {
     'image/jpeg': 'jpg',
@@ -15,7 +16,10 @@ const AVATAR_TYPES: Record<string, string> = {
 
 @Injectable()
 export class MeService {
-    constructor(private readonly prisma: PrismaService) {}
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly cache: CacheService,
+    ) {}
 
     async findMe(userId: string): Promise<MeRow> {
         const rows = await this.prisma.$queryRaw<MeRow[]>`
@@ -65,6 +69,8 @@ export class MeService {
                 WHERE name = ANY(${dto.interests})
             `
         })
+
+        await this.cache.invalidate(CLUBS_CACHE);
 
         return this.findMe(userId)
     }

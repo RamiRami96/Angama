@@ -4,12 +4,20 @@ import type { Club } from '../generated/prisma/client.js';
 import type { CreateClubDto } from './dto/create-club.dto.js';
 import type { ClubFiltersDto } from './dto/club-filters.dto.js';
 import type { ClubRow } from './clubs.model.js';
+import { CacheService, CLUBS_CACHE } from '../cache/cache.service.js';
 
 @Injectable()
 export class ClubsService {
-    constructor(private readonly prisma: PrismaService) {}
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly cache: CacheService,
+    ) {}
 
-    async findAll(filters: ClubFiltersDto, userId: string) {
+    findAll(filters: ClubFiltersDto, userId: string) {
+        return this.cache.remember(CLUBS_CACHE, `${userId}:${JSON.stringify(filters)}`, 30, () => this.queryList(filters, userId));
+    }
+
+    private async queryList(filters: ClubFiltersDto, userId: string) {
         const type = filters.type ?? null;
         const language = filters.language ?? null;
         const date = filters.date ?? null;
@@ -111,6 +119,8 @@ export class ClubsService {
             return row.id
         })
 
+        await this.cache.invalidate(CLUBS_CACHE);
+
         return this.findOne(clubId, userId)
     }
 
@@ -124,6 +134,8 @@ export class ClubsService {
         const club = rows[0];
 
         if (!club) throw new NotFoundException('Club not found')
+
+        await this.cache.invalidate(CLUBS_CACHE);
 
         return club;
     } 

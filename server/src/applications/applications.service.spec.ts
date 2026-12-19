@@ -1,9 +1,11 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ApplicationsService } from './applications.service.js';
+import type { CacheService } from '../cache/cache.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
 describe('ApplicationsService', () => {
   const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
+  const cache = { remember: vi.fn(), invalidate: vi.fn() };
   let service: ApplicationsService;
 
   // values passed into the n-th $queryRaw call (the first argument is the SQL text)
@@ -11,7 +13,8 @@ describe('ApplicationsService', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    service = new ApplicationsService(prisma as unknown as PrismaService);
+    cache.remember.mockImplementation((_group, _key, _ttl, load) => load());
+    service = new ApplicationsService(prisma as unknown as PrismaService, cache as unknown as CacheService);
   });
 
   describe('apply', () => {

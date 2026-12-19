@@ -1,11 +1,13 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { ClubsService } from './clubs.service.js';
+import type { CacheService } from '../cache/cache.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { ClubFiltersDto } from './dto/club-filters.dto.js';
 import type { CreateClubDto } from './dto/create-club.dto.js';
 
 describe('ClubsService', () => {
   const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
+  const cache = { remember: vi.fn(), invalidate: vi.fn() };
   let service: ClubsService;
 
   // values passed into the first $queryRaw call (the first argument is the SQL text)
@@ -14,7 +16,8 @@ describe('ClubsService', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     prisma.$transaction.mockImplementation(async (callback) => callback(prisma));
-    service = new ClubsService(prisma as unknown as PrismaService);
+    cache.remember.mockImplementation((_group, _key, _ttl, load) => load());
+    service = new ClubsService(prisma as unknown as PrismaService, cache as unknown as CacheService);
   });
 
   describe('findAll', () => {
@@ -208,6 +211,29 @@ describe('ClubsService', () => {
 
       await expect(service.remove('c1', 'u1')).resolves.toEqual({ id: 'c1' });
       expect(firstCallValues()).toEqual(['u1', 'c1']);
+    });
+  });
+  describe('caching', () => {
+    it('keeps a separate cache entry for every user and every set of filters', async () => {
+      prisma.$queryRaw.mockResolvedValue([]);
+
+      await service.findAll({ language: 'English' } as ClubFiltersDto, 'u1');
+      await service.findAll({ language: 'English' } as ClubFiltersDto, 'u2');
+      await service.findAll({ language: 'German' } as ClubFiltersDto, 'u1');
+
+      const keys = cache.remember.mock.calls.map(([, key]) => key);
+      expect(new Set(keys).size).toBe(3);
+    });
+
+    it('invalidates the list after a club is created and after one is deleted', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'c1' }]).mockResolvedValueOnce([{ id: 'c1' }]);
+      await service.create({ title: 'Zebra', description: 'Talk', type: 'speaking', startsAt: '2099-12-20T12:00:00.000Z', durationMin: 60, seatsTotal: 6, language: 'English', place: 'Online', interests: [] } as CreateClubDto, 'u1');
+      expect(cache.invalidate).toHaveBeenCalledWith('clubs');
+
+      cache.invalidate.mockClear();
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'c1' }]);
+      await service.remove('c1', 'u1');
+      expect(cache.invalidate).toHaveBeenCalledWith('clubs');
     });
   });
 });

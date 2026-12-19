@@ -1,12 +1,14 @@
 import { mkdir, writeFile } from 'fs/promises';
 import { BadRequestException, ConflictException, UnauthorizedException } from '@nestjs/common';
 import { MeService } from './me.service.js';
+import type { CacheService } from '../cache/cache.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
 vi.mock('fs/promises', () => ({ mkdir: vi.fn(), writeFile: vi.fn() }));
 
 describe('MeService', () => {
   const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
+  const cache = { remember: vi.fn(), invalidate: vi.fn() };
   let service: MeService;
 
   const valuesOf = (call: number) => prisma.$queryRaw.mock.calls[call].slice(1);
@@ -14,7 +16,8 @@ describe('MeService', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     prisma.$transaction.mockImplementation(async (callback) => callback(prisma));
-    service = new MeService(prisma as unknown as PrismaService);
+    cache.remember.mockImplementation((_group, _key, _ttl, load) => load());
+    service = new MeService(prisma as unknown as PrismaService, cache as unknown as CacheService);
   });
 
   describe('findMe', () => {

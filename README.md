@@ -18,7 +18,7 @@ Other commands: `npm test` (Jest), `npm run typecheck` (tsc).
 
 | Variable | Meaning |
 | --- | --- |
-| `EXPO_PUBLIC_API_URL` | Base URL of the Nest.js API, for example `http://localhost:3000` |
+| `EXPO_PUBLIC_API_URL` | Base URL of the Nest.js API with the version, for example `http://localhost:3000/v1` |
 | `EXPO_PUBLIC_USE_MOCKS` | `true` = every API function returns in-memory mock data after a short delay |
 | `EXPO_PUBLIC_MOCK_AUTOLOGIN` | `true` = in mock mode, start signed in as the demo user |
 
@@ -79,7 +79,7 @@ Edit `src/shared/theme/tokens.js`. Tailwind and the TypeScript code both read it
 
 ### End-to-end tests (server)
 
-`pnpm test:e2e` needs PostgreSQL running. It creates and migrates a separate database named like
+`pnpm test:e2e` (run in `server/`) needs PostgreSQL and Redis running (`brew install redis`, then `brew services start redis`; the tests use Redis database 15). It creates and migrates a separate database named like
 yours with `_test` added (`angama` becomes `angama_test`), so your development data is never touched.
 Tests run one file after another and empty the `User`, `Club` and `Application` tables before each test.
 
@@ -103,3 +103,12 @@ Tests run one file after another and empty the `User`, `Club` and `Application` 
   When a change would break existing apps, give the changed routes `@Version('2')` and keep the `/v1` ones working.
 - **New routes:** give each one `@ApiOperation({ summary })`, `@ApiProperty` on its DTO fields and the answers it can
   return. A test fails if a route has no summary or tag, or a protected route is not marked as needing a token.
+
+### Cache (server)
+
+`GET /v1/clubs` is cached in Redis for 30 seconds, separately for every user and set of filters
+(each club has a `myStatus` that is different for every user). `REDIS_URL` in `server/.env` sets the address,
+`redis://localhost:6379` by default. Every change to clubs, applications or an organizer's name raises the number
+in `clubs:version`, which is part of every key, so old entries are never read again. If Redis is down the
+server answers from the database. New code that changes what the list shows must call
+`cache.invalidate(CLUBS_CACHE)` after saving.

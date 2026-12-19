@@ -4,10 +4,14 @@ import { ApplyDto } from './dto/apply.dto.js';
 import { Application } from '../generated/prisma/client.js';
 import { RequestRow } from './applications.model.js';
 import { ReviewDto } from './dto/review.dto.js';
+import { CacheService, CLUBS_CACHE } from '../cache/cache.service.js';
 
 @Injectable()
 export class ApplicationsService {
-    constructor(private readonly prisma: PrismaService) {}
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly cache: CacheService,
+    ) {}
 
     async apply(clubId: string, userId: string, dto: ApplyDto) {
         const clubs = await this.prisma.$queryRaw<{ hostId: string, isFull: boolean }[]>`
@@ -36,6 +40,8 @@ export class ApplicationsService {
         const row = rows[0];
 
         if (!row) throw new ConflictException('You already applied')
+
+        await this.cache.invalidate(CLUBS_CACHE);
 
         return row
     }
@@ -115,6 +121,8 @@ export class ApplicationsService {
 
         const row = rows[0];
 
+        await this.cache.invalidate(CLUBS_CACHE);
+
         return row;
     }
 
@@ -129,6 +137,8 @@ export class ApplicationsService {
 
         if (!row) throw new NotFoundException('Application not found');
 
+        await this.cache.invalidate(CLUBS_CACHE);
+
         return row;
     }
 
@@ -142,6 +152,8 @@ export class ApplicationsService {
         const row = rows[0];
 
         if (!row) throw new NotFoundException('You are not a member of this club');
+
+        await this.cache.invalidate(CLUBS_CACHE);
 
         return row;
     }
