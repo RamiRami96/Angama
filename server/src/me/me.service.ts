@@ -4,9 +4,8 @@ import { ApplicationRow, AvatarFile, MeRow } from './me.model.js';
 import { UpdateMeDto } from './dto/update-me.dto.js';
 import { ClubRow } from '../clubs/clubs.model.js';
 import { randomUUID } from 'crypto';
-import { mkdir, writeFile } from 'fs/promises';
-import { join } from 'path';
 import { CacheService, CLUBS_CACHE } from '../cache/cache.service.js';
+import { StorageService } from '../storage/storage.service.js';
 
 const AVATAR_TYPES: Record<string, string> = {
     'image/jpeg': 'jpg',
@@ -19,6 +18,7 @@ export class MeService {
     constructor(
         private readonly prisma: PrismaService,
         private readonly cache: CacheService,
+        private readonly storage: StorageService,
     ) {}
 
     async findMe(userId: string): Promise<MeRow> {
@@ -151,17 +151,10 @@ export class MeService {
 
         if (!extension) throw new BadRequestException('Only JPEG, PNG or WebP photos are allowed');
 
-        const filename = `${randomUUID()}.${extension}`;
-
-        const uploadsDir = join(process.cwd(), 'uploads');
-
-        await mkdir(uploadsDir, { recursive : true });
-
-        await writeFile(join(uploadsDir, filename), file.buffer);
-
+        const url = await this.storage.upload(`avatars/${randomUUID()}.${extension}`, file.buffer, file.mimetype);
 
         const updated = await this.prisma.$executeRaw`
-            UPDATE "User" SET "avatarUrl" = ${`${process.env.PUBLIC_URL}/uploads/${filename}`} WHERE id = ${userId}
+            UPDATE "User" SET "avatarUrl" = ${url} WHERE id = ${userId}
         `
 
         if (!updated) throw new UnauthorizedException('Log in first');

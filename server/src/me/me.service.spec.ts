@@ -1,14 +1,13 @@
-import { mkdir, writeFile } from 'fs/promises';
 import { BadRequestException, ConflictException, UnauthorizedException } from '@nestjs/common';
 import { MeService } from './me.service.js';
 import type { CacheService } from '../cache/cache.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
-
-vi.mock('fs/promises', () => ({ mkdir: vi.fn(), writeFile: vi.fn() }));
+import type { StorageService } from '../storage/storage.service.js';
 
 describe('MeService', () => {
   const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
   const cache = { remember: vi.fn(), invalidate: vi.fn() };
+  const storage = { upload: vi.fn() };
   let service: MeService;
 
   const valuesOf = (call: number) => prisma.$queryRaw.mock.calls[call].slice(1);
@@ -17,7 +16,11 @@ describe('MeService', () => {
     vi.resetAllMocks();
     prisma.$transaction.mockImplementation(async (callback) => callback(prisma));
     cache.remember.mockImplementation((_group, _key, _ttl, load) => load());
-    service = new MeService(prisma as unknown as PrismaService, cache as unknown as CacheService);
+    service = new MeService(
+      prisma as unknown as PrismaService,
+      cache as unknown as CacheService,
+      storage as unknown as StorageService,
+    );
   });
 
   describe('findMe', () => {
@@ -158,23 +161,19 @@ describe('MeService', () => {
     const png = { buffer: Buffer.from('png-bytes'), mimetype: 'image/png', size: 9 };
 
     beforeEach(() => {
-      vi.stubEnv('PUBLIC_URL', 'http://192.168.1.20:3000');
-    });
-
-    afterEach(() => {
-      vi.unstubAllEnvs();
+      storage.upload.mockImplementation(async (key: string) => `https://files.test/${key}`);
     });
 
     it('throws 400 when no file was sent', async () => {
       await expect(service.uploadAvatar('u1', undefined)).rejects.toThrow(BadRequestException);
-      expect(writeFile).not.toHaveBeenCalled();
+      expect(storage.upload).not.toHaveBeenCalled();
     });
 
     it.each(['text/plain', 'image/gif', 'application/pdf'])('throws 400 and saves nothing for %s', async (mimetype) => {
       await expect(service.uploadAvatar('u1', { ...png, mimetype })).rejects.toThrow(
         'Only JPEG, PNG or WebP photos are allowed',
       );
-      expect(writeFile).not.toHaveBeenCalled();
+      expect(storage.upload).not.toHaveBeenCalled();
       expect(prisma.$executeRaw).not.toHaveBeenCalled();
     });
 
@@ -182,20 +181,20 @@ describe('MeService', () => {
       ['image/jpeg', 'jpg'],
       ['image/png', 'png'],
       ['image/webp', 'webp'],
-    ])('saves %s as .%s inside the uploads folder', async (mimetype, extension) => {
+    ])('uploads %s as avatars/<uuid>.%s with its content type', async (mimetype, extension) => {
       prisma.$executeRaw.mockResolvedValueOnce(1);
       prisma.$queryRaw.mockResolvedValueOnce([{ id: 'u1' }]);
 
       await service.uploadAvatar('u1', { ...png, mimetype });
 
-      expect(mkdir).toHaveBeenCalledWith(expect.stringMatching(/uploads$/), { recursive: true });
-      expect(writeFile).toHaveBeenCalledWith(
-        expect.stringMatching(new RegExp(`uploads/[0-9a-f-]{36}\\.${extension}$`)),
+      expect(storage.upload).toHaveBeenCalledWith(
+        expect.stringMatching(new RegExp(`^avatars/[0-9a-f-]{36}\\.${extension}$`)),
         png.buffer,
+        mimetype,
       );
     });
 
-    it('stores the public url for this user and returns the fresh profile', async () => {
+    it('stores the address from the storage for this user and returns the fresh profile', async () => {
       const me = { id: 'u1', avatarUrl: 'will-be-from-db' };
       prisma.$executeRaw.mockResolvedValueOnce(1);
       prisma.$queryRaw.mockResolvedValueOnce([me]);
@@ -203,19 +202,15 @@ describe('MeService', () => {
       await expect(service.uploadAvatar('u1', png)).resolves.toEqual(me);
 
       const [url, userId] = prisma.$executeRaw.mock.calls[0].slice(1);
-      expect(url).toMatch(/^http:\/\/192\.168\.1\.20:3000\/uploads\/[0-9a-f-]{36}\.png$/);
+      expect(url).toMatch(/^https:\/\/files\.test\/avatars\/[0-9a-f-]{36}\.png$/);
       expect(userId).toBe('u1');
     });
 
-    it('uses a new random file name for every upload', async () => {
-      prisma.$executeRaw.mockResolvedValue(1);
-      prisma.$queryRaw.mockResolvedValue([{ id: 'u1' }]);
+    it('does not touch the profile when the upload fails', async () => {
+      storage.upload.mockRejectedValueOnce(new Error('S3 is down'));
 
-      await service.uploadAvatar('u1', png);
-      await service.uploadAvatar('u1', png);
-
-      const [first, second] = prisma.$executeRaw.mock.calls.map((call) => call[1]);
-      expect(first).not.toBe(second);
+      await expect(service.uploadAvatar('u1', png)).rejects.toThrow('S3 is down');
+      expect(prisma.$executeRaw).not.toHaveBeenCalled();
     });
 
     it('throws 401 when the user no longer exists', async () => {

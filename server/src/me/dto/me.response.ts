@@ -6,7 +6,7 @@ export class MeResponse {
     @ApiProperty({ example: 'Dana' }) name: string;
     @ApiProperty({ example: 'dana@example.com' }) email: string;
     @ApiProperty({ example: 'Berlin' }) city: string;
-    @ApiProperty({ type: String, nullable: true, example: 'http://localhost:3000/uploads/3f2c.jpg' }) avatarUrl: string | null;
+    @ApiProperty({ type: String, nullable: true, example: 'https://files.example.com/avatars/3f2c.jpg' }) avatarUrl: string | null;
     @ApiProperty({ type: [String], example: ['English', 'Debate'] }) interests: string[];
     @ApiProperty({ type: String, nullable: true, description: 'Id of the club the user hosts, if any' }) hostedClubId: string | null;
     @ApiProperty({ enum: ['user', 'organizer'] }) role: string;

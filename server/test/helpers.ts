@@ -3,10 +3,13 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { MailService } from '../src/mail/mail.service.js';
+import { StorageService } from '../src/storage/storage.service.js';
 import { setupApp } from '../src/app.setup.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 
 export const outbox: { to: string; subject: string; text: string }[] = [];
+
+export const uploads: { key: string; body: Buffer; contentType: string }[] = [];
 
 export const lastMailTo = (email: string) => outbox.findLast((mail) => mail.to === email);
 
@@ -16,6 +19,8 @@ export async function createTestApp(): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(MailService)
     .useValue({ send: async (to: string, subject: string, text: string) => { outbox.push({ to, subject, text }); } })
+    .overrideProvider(StorageService)
+    .useValue({ upload: async (key: string, body: Buffer, contentType: string) => { uploads.push({ key, body, contentType }); return `https://files.test/${key}`; } })
     .compile();
   const app = moduleRef.createNestApplication({ logger: false });
 

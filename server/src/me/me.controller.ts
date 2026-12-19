@@ -49,7 +49,7 @@ export class MeController {
 
     @Post('avatar')
     @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
-    @ApiOperation({ summary: 'Upload your photo', description: 'JPEG, PNG or WebP, up to 5 MB. The picture is served from the avatarUrl in your profile.' })
+    @ApiOperation({ summary: 'Upload your photo', description: 'JPEG, PNG or WebP, up to 5 MB. The picture is stored in S3-compatible storage and its address is the avatarUrl in your profile.' })
     @ApiConsumes('multipart/form-data')
     @ApiBody({ schema: { type: 'object', required: ['file'], properties: { file: { type: 'string', format: 'binary' } } } })
     @ApiOkResponse({ type: MeResponse })

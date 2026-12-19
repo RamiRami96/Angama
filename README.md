@@ -138,3 +138,19 @@ Events live in the server's memory, so this works with one server instance. With
 Register mails the first token. `GET /v1/me` returns `emailVerified`; changing the email in `PATCH /v1/me` makes it `false` again. Nothing is blocked for users who have not verified yet. Tokens are stored only as a SHA-256 hash.
 
 **Mail is not sent yet.** `MailService` (`server/src/mail/mail.service.ts`) only writes the email to the server log, so in development copy the token from there. To send real email, replace the body of `send` with an SMTP client such as nodemailer.
+
+### Health check and avatar storage (server)
+
+`GET /health` (no token, no `/v1`, not rate limited) answers `200 {"status":"ok"}` while PostgreSQL answers a `SELECT 1`, and an error status when it does not. Point the load balancer or the container health check at it. Redis is not checked: without it the club list still works, only slower.
+
+Avatars (`POST /v1/me/avatar`) go to S3-compatible storage (AWS S3, Cloudflare R2, MinIO, ...) as `avatars/<uuid>.<ext>`, and the file's public address is saved in `User.avatarUrl`. **Without `S3_BUCKET` the files are saved in `server/uploads/` and served by the server itself** at `PUBLIC_URL/uploads/...` (`PUBLIC_URL` defaults to `http://localhost:3000`; on a phone use your computer's address). That is fine for development, not for production: the folder is lost when a container is replaced. For S3, set these in `server/.env`:
+
+| Variable | Meaning |
+| --- | --- |
+| `S3_BUCKET` | Bucket name |
+| `S3_PUBLIC_URL` | Address the pictures are opened from, no slash at the end, for example `https://files.example.com`. The bucket (or a CDN in front of it) must allow public reads |
+| `AWS_ENDPOINT_URL` | Endpoint of the provider, for example `https://<account>.r2.cloudflarestorage.com` or `http://localhost:9000` for MinIO. Leave it out for AWS S3 |
+| `AWS_REGION` | `auto` for R2, your region for AWS |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Keys that may write to the bucket |
+
+The `AWS_*` variables are the standard ones that the AWS SDK reads by itself. Old avatars are not deleted when a user uploads a new one.
