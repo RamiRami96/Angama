@@ -1,6 +1,10 @@
 import { Body, Controller, Delete, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiCreatedResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiParam, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
-import { ClubsService } from './clubs.service.js';
+import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import { CreateClubCommand } from './commands/create-club.command.js';
+import { DeleteClubCommand } from './commands/delete-club.command.js';
+import { FindClubQuery } from './queries/find-club.query.js';
+import { FindClubsQuery } from './queries/find-clubs.query.js';
 import { Club } from '../generated/prisma/client.js';
 import { CreateClubDto } from './dto/create-club.dto.js';
 import { ClubFiltersDto } from './dto/club-filters.dto.js';
@@ -14,14 +18,17 @@ import { ErrorResponse } from '../common/error.response.js';
 @UseGuards(AuthGuard)
 @Controller('clubs')
 export class ClubsController {
-    constructor(private readonly clubsService: ClubsService){}
+    constructor(
+        private readonly commandBus: CommandBus,
+        private readonly queryBus: QueryBus,
+    ) {}
 
     @Get()
     @ApiOperation({ summary: 'List upcoming clubs', description: 'Only clubs that have not started yet, ordered by start time. All filters are optional and can be combined.' })
     @ApiOkResponse({ type: [ClubResponse] })
     @ApiBadRequestResponse({ description: 'A filter is not valid', type: ErrorResponse })
     findAll(@Query() filters: ClubFiltersDto, @Req() req: { userId: string }) {
-        return this.clubsService.findAll(filters, req.userId)
+        return this.queryBus.execute(new FindClubsQuery(filters, req.userId))
     }
 
     @Get(':id')
@@ -30,7 +37,7 @@ export class ClubsController {
     @ApiOkResponse({ type: ClubResponse })
     @ApiNotFoundResponse({ description: 'No club with this id', type: ErrorResponse })
     findOne(@Param('id') id: string, @Req() req: { userId: string }) {
-        return this.clubsService.findOne(id, req.userId)
+        return this.queryBus.execute(new FindClubQuery(id, req.userId))
     }
 
     @Post()
@@ -38,8 +45,10 @@ export class ClubsController {
     @ApiCreatedResponse({ type: ClubResponse })
     @ApiBadRequestResponse({ description: 'The body is not valid', type: ErrorResponse })
     @ApiConflictResponse({ description: 'The user already hosts a club', type: ErrorResponse })
-    create(@Body() dto: CreateClubDto, @Req() req: { userId: string }) {
-        return this.clubsService.create(dto, req.userId)
+    async create(@Body() dto: CreateClubDto, @Req() req: { userId: string }) {
+        const clubId = await this.commandBus.execute(new CreateClubCommand(req.userId, dto));
+
+        return this.queryBus.execute(new FindClubQuery(clubId, req.userId))
     }
 
     @Delete(':id')
@@ -48,6 +57,6 @@ export class ClubsController {
     @ApiOkResponse({ type: DeletedClubResponse })
     @ApiNotFoundResponse({ description: 'No club with this id that you host', type: ErrorResponse })
     remove(@Param('id') id: string, @Req() req: { userId: string }): Promise<Club> {
-        return this.clubsService.remove(id, req.userId)
+        return this.commandBus.execute(new DeleteClubCommand(id, req.userId))
     }
 }

@@ -5,3 +5,7 @@ export type ClubRow = Club & {
     organizerName: string;
     myStatus: string;
 }
+
+export type ClubListItem = Omit<ClubRow, 'organizerId' | 'organizerName'> & {
+    organizer: { id: string; name: string };
+}

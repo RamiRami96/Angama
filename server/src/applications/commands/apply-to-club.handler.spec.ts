@@ -1,0 +1,73 @@
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import type { CacheService } from '../../cache/cache.service.js';
+import type { PrismaService } from '../../prisma/prisma.service.js';
+import { ApplyToClubCommand } from './apply-to-club.command.js';
+import { ApplyToClubHandler } from './apply-to-club.handler.js';
+
+describe('ApplyToClubHandler', () => {
+  const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
+  const cache = { remember: vi.fn(), invalidate: vi.fn() };
+  let handler: ApplyToClubHandler;
+
+  const valuesOf = (call: number) => prisma.$queryRaw.mock.calls[call].slice(1);
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    handler = new ApplyToClubHandler(prisma as unknown as PrismaService, cache as unknown as CacheService);
+  });
+
+  describe('execute', () => {
+    it('throws 404 when the club does not exist', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'))).rejects.toThrow(NotFoundException);
+    });
+
+    it('throws 400 when the host applies to their own club', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'u1', isFull: false }]);
+
+      await expect(handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'))).rejects.toThrow(BadRequestException);
+    });
+
+    it('throws 409 "This club is full" and does not insert', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'host', isFull: true }]);
+
+      await expect(handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'))).rejects.toThrow('This club is full');
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('throws 409 when the user already applied', async () => {
+      prisma.$queryRaw
+        .mockResolvedValueOnce([{ hostId: 'host', isFull: false }])
+        .mockResolvedValueOnce([]);
+
+      await expect(handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'))).rejects.toThrow('You already applied');
+    });
+
+    it('returns the created application', async () => {
+      const application = { id: 'a1', userId: 'u1', clubId: 'c1', message: 'hi', status: 'pending' };
+      prisma.$queryRaw
+        .mockResolvedValueOnce([{ hostId: 'host', isFull: false }])
+        .mockResolvedValueOnce([application]);
+
+      await expect(handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'))).resolves.toEqual(application);
+      expect(valuesOf(1)).toEqual(['u1', 'c1', 'hi']);
+    });
+
+    it('invalidates the club list after the application is created', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'host', isFull: false }]).mockResolvedValueOnce([{ id: 'a1' }]);
+
+      await handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'));
+
+      expect(cache.invalidate).toHaveBeenCalledWith('clubs');
+    });
+
+    it('leaves the club list alone when the command is refused', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'))).rejects.toThrow();
+
+      expect(cache.invalidate).not.toHaveBeenCalled();
+    });
+  });
+});

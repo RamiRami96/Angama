@@ -1,0 +1,46 @@
+import { NotFoundException } from '@nestjs/common';
+import type { CacheService } from '../../cache/cache.service.js';
+import type { PrismaService } from '../../prisma/prisma.service.js';
+import { DeleteClubCommand } from './delete-club.command.js';
+import { DeleteClubHandler } from './delete-club.handler.js';
+
+describe('DeleteClubHandler', () => {
+  const prisma = { $queryRaw: vi.fn() };
+  const cache = { invalidate: vi.fn() };
+  let handler: DeleteClubHandler;
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    handler = new DeleteClubHandler(prisma as unknown as PrismaService, cache as unknown as CacheService);
+  });
+
+  describe('execute', () => {
+    it('throws 404 when the club does not exist or is not yours', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(handler.execute(new DeleteClubCommand('c1', 'u1'))).rejects.toThrow(NotFoundException);
+    });
+
+    it('deletes only your own club and returns it', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'c1' }]);
+
+      await expect(handler.execute(new DeleteClubCommand('c1', 'u1'))).resolves.toEqual({ id: 'c1' });
+      expect(prisma.$queryRaw.mock.calls[0].slice(1)).toEqual(['u1', 'c1']);
+    });
+
+    it('invalidates the club list after the club is deleted', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'c1' }]);
+
+      await handler.execute(new DeleteClubCommand('c1', 'u1'));
+
+      expect(cache.invalidate).toHaveBeenCalledWith('clubs');
+    });
+
+    it('leaves the club list alone when nothing was deleted', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(handler.execute(new DeleteClubCommand('c1', 'u1'))).rejects.toThrow(NotFoundException);
+      expect(cache.invalidate).not.toHaveBeenCalled();
+    });
+  });
+});

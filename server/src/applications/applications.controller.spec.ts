@@ -1,60 +1,60 @@
 import { GUARDS_METADATA } from '@nestjs/common/constants.js';
+import type { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { ApplicationsController } from './applications.controller.js';
-import type { ApplicationsService } from './applications.service.js';
+import { ApplyToClubCommand } from './commands/apply-to-club.command.js';
+import { LeaveClubCommand } from './commands/leave-club.command.js';
+import { ReviewRequestCommand } from './commands/review-request.command.js';
+import { WithdrawApplicationCommand } from './commands/withdraw-application.command.js';
+import { FindRequestsQuery } from './queries/find-requests.query.js';
 
 describe('ApplicationsController', () => {
-  const service = {
-    apply: vi.fn(),
-    findRequests: vi.fn(),
-    review: vi.fn(),
-    withdraw: vi.fn(),
-    leave: vi.fn(),
-  };
+  const commandBus = { execute: vi.fn() };
+  const queryBus = { execute: vi.fn() };
   const req = { userId: 'u1' };
   let controller: ApplicationsController;
 
   beforeEach(() => {
     vi.resetAllMocks();
-    controller = new ApplicationsController(service as unknown as ApplicationsService);
+    controller = new ApplicationsController(commandBus as unknown as CommandBus, queryBus as unknown as QueryBus);
   });
 
   it('is protected by AuthGuard', () => {
     expect(Reflect.getMetadata(GUARDS_METADATA, ApplicationsController)).toEqual(expect.arrayContaining([AuthGuard]));
   });
 
-  it('apply passes club id, user id and body', async () => {
-    service.apply.mockResolvedValue('result');
+  it('apply sends an ApplyToClubCommand with club id, user id and message', async () => {
+    commandBus.execute.mockResolvedValue('result');
 
     await expect(controller.apply('c1', req, { message: 'hi' })).resolves.toBe('result');
-    expect(service.apply).toHaveBeenCalledWith('c1', 'u1', { message: 'hi' });
+    expect(commandBus.execute).toHaveBeenCalledWith(new ApplyToClubCommand('c1', 'u1', 'hi'));
   });
 
-  it('findRequests passes club id, user id and page', async () => {
-    service.findRequests.mockResolvedValue('result');
+  it('findRequests sends a FindRequestsQuery with club id, user id and page', async () => {
+    queryBus.execute.mockResolvedValue('result');
 
     await expect(controller.findRequests('c1', '2', req)).resolves.toBe('result');
-    expect(service.findRequests).toHaveBeenCalledWith('c1', 'u1', '2');
+    expect(queryBus.execute).toHaveBeenCalledWith(new FindRequestsQuery('c1', 'u1', '2'));
   });
 
-  it('review passes request id, user id and body', async () => {
-    service.review.mockResolvedValue('result');
+  it('review sends a ReviewRequestCommand with request id, user id and status', async () => {
+    commandBus.execute.mockResolvedValue('result');
 
     await expect(controller.review('a1', { status: 'approved' }, req)).resolves.toBe('result');
-    expect(service.review).toHaveBeenCalledWith('a1', 'u1', { status: 'approved' });
+    expect(commandBus.execute).toHaveBeenCalledWith(new ReviewRequestCommand('a1', 'u1', 'approved'));
   });
 
-  it('withdraw passes application id and user id', async () => {
-    service.withdraw.mockResolvedValue('result');
+  it('withdraw sends a WithdrawApplicationCommand with application id and user id', async () => {
+    commandBus.execute.mockResolvedValue('result');
 
     await expect(controller.withdraw('a1', req)).resolves.toBe('result');
-    expect(service.withdraw).toHaveBeenCalledWith('a1', 'u1');
+    expect(commandBus.execute).toHaveBeenCalledWith(new WithdrawApplicationCommand('a1', 'u1'));
   });
 
-  it('leave passes club id and user id', async () => {
-    service.leave.mockResolvedValue('result');
+  it('leave sends a LeaveClubCommand with club id and user id', async () => {
+    commandBus.execute.mockResolvedValue('result');
 
     await expect(controller.leave('c1', req)).resolves.toBe('result');
-    expect(service.leave).toHaveBeenCalledWith('c1', 'u1');
+    expect(commandBus.execute).toHaveBeenCalledWith(new LeaveClubCommand('c1', 'u1'));
   });
 });

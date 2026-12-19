@@ -1,4 +1,4 @@
-import { INestApplication } from '@nestjs/common';
+import { HttpStatus, INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { apply, authHeader, closeTestApp, createClub, createTestApp, registerUser, resetDb, review } from './helpers.js';
@@ -40,6 +40,16 @@ describe('Clubs and applications (e2e)', () => {
           durationMin: 60, seatsTotal: 5, language: 'English', place: 'Online', interests: [],
         })
         .expect(409);
+    });
+
+    it('lets only the host delete the club, and the club is gone afterwards', async () => {
+      const host = await registerUser(app);
+      const guest = await registerUser(app);
+      const club = await createClub(app, host.token);
+
+      await request(app.getHttpServer()).delete(`/v1/clubs/${club.id}`).set(authHeader(guest.token)).expect(HttpStatus.NOT_FOUND);
+      await request(app.getHttpServer()).delete(`/v1/clubs/${club.id}`).set(authHeader(host.token)).expect(HttpStatus.OK);
+      await getClub(host.token, club.id).expect(HttpStatus.NOT_FOUND);
     });
 
     it('shows the club to another user with myStatus "none"', async () => {

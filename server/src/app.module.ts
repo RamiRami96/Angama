@@ -1,5 +1,6 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { CqrsModule } from '@nestjs/cqrs';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
@@ -20,6 +21,7 @@ import { RequestLoggerMiddleware } from './common/request-logger.middleware.js';
       throttlers: [{ ttl: 60_000, limit: 100 }],
       skipIf: () => process.env.THROTTLE_DISABLED === 'true',
     }),
+    CqrsModule.forRoot(),
     CacheModule,
     ClubsModule, PrismaModule, AuthModule, ApplicationsModule, MeModule],
   controllers: [AppController],

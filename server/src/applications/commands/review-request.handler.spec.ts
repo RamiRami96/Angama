@@ -1,0 +1,82 @@
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import type { CacheService } from '../../cache/cache.service.js';
+import type { PrismaService } from '../../prisma/prisma.service.js';
+import { ReviewRequestCommand } from './review-request.command.js';
+import { ReviewRequestHandler } from './review-request.handler.js';
+
+describe('ReviewRequestHandler', () => {
+  const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
+  const cache = { remember: vi.fn(), invalidate: vi.fn() };
+  let handler: ReviewRequestHandler;
+
+  const valuesOf = (call: number) => prisma.$queryRaw.mock.calls[call].slice(1);
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    handler = new ReviewRequestHandler(prisma as unknown as PrismaService, cache as unknown as CacheService);
+  });
+
+  describe('execute', () => {
+    const pending = { status: 'pending', hostId: 'host', isFull: false };
+
+    it('throws 404 when the request does not exist', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(handler.execute(new ReviewRequestCommand('a1', 'host', 'approved'))).rejects.toThrow(NotFoundException);
+    });
+
+    it('throws 403 when the user is not the host', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([pending]);
+
+      await expect(handler.execute(new ReviewRequestCommand('a1', 'stranger', 'approved'))).rejects.toThrow(ForbiddenException);
+    });
+
+    it('throws 409 when the request was already reviewed', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ ...pending, status: 'approved' }]);
+
+      await expect(handler.execute(new ReviewRequestCommand('a1', 'host', 'declined'))).rejects.toThrow('Request already reviewed');
+    });
+
+    it('throws 409 when approving into a full club and does not update', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ ...pending, isFull: true }]);
+
+      await expect(handler.execute(new ReviewRequestCommand('a1', 'host', 'approved'))).rejects.toThrow('This club is full');
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('still allows declining when the club is full', async () => {
+      const updated = { id: 'a1', status: 'declined' };
+      prisma.$queryRaw
+        .mockResolvedValueOnce([{ ...pending, isFull: true }])
+        .mockResolvedValueOnce([updated]);
+
+      await expect(handler.execute(new ReviewRequestCommand('a1', 'host', 'declined'))).resolves.toEqual(updated);
+    });
+
+    it('approves a pending request', async () => {
+      const updated = { id: 'a1', status: 'approved' };
+      prisma.$queryRaw
+        .mockResolvedValueOnce([pending])
+        .mockResolvedValueOnce([updated]);
+
+      await expect(handler.execute(new ReviewRequestCommand('a1', 'host', 'approved'))).resolves.toEqual(updated);
+      expect(valuesOf(1)).toEqual(['approved', 'a1']);
+    });
+
+    it('invalidates the club list after the request is reviewed', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([pending]).mockResolvedValueOnce([{ id: 'a1' }]);
+
+      await handler.execute(new ReviewRequestCommand('a1', 'host', 'approved'));
+
+      expect(cache.invalidate).toHaveBeenCalledWith('clubs');
+    });
+
+    it('leaves the club list alone when the command is refused', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ ...pending, status: 'approved' }]);
+
+      await expect(handler.execute(new ReviewRequestCommand('a1', 'host', 'declined'))).rejects.toThrow();
+
+      expect(cache.invalidate).not.toHaveBeenCalled();
+    });
+  });
+});
