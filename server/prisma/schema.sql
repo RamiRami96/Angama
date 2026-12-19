@@ -51,6 +51,16 @@ CREATE TABLE "Application" (
     UNIQUE ("userId", "clubId")
 );
 
+-- Only the SHA-256 hash of a refresh token is stored, never the token itself.
+CREATE TABLE "RefreshToken" (
+    id             UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
+    "userId"       UUID         NOT NULL REFERENCES "User"(id) ON DELETE CASCADE,
+    "tokenHash"    TEXT         NOT NULL UNIQUE,
+    "expiresAt"    TIMESTAMPTZ  NOT NULL,
+    "revokedAt"    TIMESTAMPTZ,
+    "createdAt"    TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
 
 -- ============================================================
 -- Join tables (many-to-many)
@@ -76,3 +86,4 @@ CREATE TABLE "ClubInterest" (
 CREATE INDEX ON "Club" ("startsAt");
 CREATE INDEX ON "Application" ("clubId", status);
 CREATE INDEX ON "Application" ("userId", status);
+CREATE INDEX ON "RefreshToken" ("userId");

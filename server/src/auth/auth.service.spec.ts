@@ -45,10 +45,12 @@ describe('AuthService', () => {
 
       const result = await service.register(dto);
 
-      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+      // one write links the interests, the other stores the refresh token
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(2);
       expect(jwt.signAsync).toHaveBeenCalledWith({ sub: 'u1' });
       expect(result).toEqual({
         token: 'jwt-token',
+        refreshToken: expect.any(String),
         user: { ...created, interests: ['English', 'Debate'], role: 'user', hostedClubId: null },
       });
     });
@@ -110,6 +112,85 @@ describe('AuthService', () => {
       const result = await service.login({ email: 'mira@x.io', password: 'password123' });
 
       expect(result.user).toMatchObject({ role: 'organizer', hostedClubId: 'c1' });
+    });
+  });
+  describe('refresh tokens', () => {
+    // values passed into the n-th $executeRaw call (the first argument is the SQL text)
+    const executeValues = (call: number) => prisma.$executeRaw.mock.calls[call].slice(1);
+
+    it('stores only a hash of the refresh token it hands out', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'u1', name: 'Mira', email: 'm@x.io', city: '', avatarUrl: null }]);
+
+      const { refreshToken } = await service.register({ name: 'Mira', email: 'm@x.io', password: 'password123', interests: [] });
+
+      const [userId, tokenHash] = executeValues(1);
+      expect(userId).toBe('u1');
+      expect(tokenHash).toMatch(/^[0-9a-f]{64}$/);
+      expect(tokenHash).not.toBe(refreshToken);
+    });
+
+    it('gives every login a different refresh token', async () => {
+      const row = { id: 'u1', name: 'Mira', email: 'm@x.io', passwordHash: await bcrypt.hash('password123', 4), city: '', avatarUrl: null, interests: [], hostedClubId: null };
+      prisma.$queryRaw.mockResolvedValue([row]);
+
+      const first = await service.login({ email: 'm@x.io', password: 'password123' });
+      const second = await service.login({ email: 'm@x.io', password: 'password123' });
+
+      expect(first.refreshToken).not.toBe(second.refreshToken);
+    });
+
+    describe('refresh', () => {
+      it('issues a new pair for a valid token', async () => {
+        prisma.$queryRaw.mockResolvedValueOnce([{ userId: 'u1' }]);
+
+        const result = await service.refresh({ refreshToken: 'old-token' });
+
+        expect(result).toEqual({ token: 'jwt-token', refreshToken: expect.any(String) });
+        expect(result.refreshToken).not.toBe('old-token');
+        expect(jwt.signAsync).toHaveBeenCalledWith({ sub: 'u1' });
+      });
+
+      it('looks the token up by its hash, never by the token itself', async () => {
+        prisma.$queryRaw.mockResolvedValueOnce([{ userId: 'u1' }]);
+
+        await service.refresh({ refreshToken: 'old-token' });
+
+        const [tokenHash] = prisma.$queryRaw.mock.calls[0].slice(1);
+        expect(tokenHash).toMatch(/^[0-9a-f]{64}$/);
+        expect(tokenHash).not.toBe('old-token');
+      });
+
+      it('throws 401 and issues nothing for an unknown, expired or used token', async () => {
+        prisma.$queryRaw.mockResolvedValueOnce([]);
+
+        await expect(service.refresh({ refreshToken: 'bad' })).rejects.toThrow(UnauthorizedException);
+        expect(jwt.signAsync).not.toHaveBeenCalled();
+      });
+
+      it('closes the sessions of the owner when a used token comes back', async () => {
+        prisma.$queryRaw.mockResolvedValueOnce([]);
+
+        await expect(service.refresh({ refreshToken: 'used' })).rejects.toThrow(UnauthorizedException);
+
+        // the revoke-all statement was sent, with the hash of the token that came back
+        expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+        expect(executeValues(0)[0]).toBe(prisma.$queryRaw.mock.calls[0][1]);
+      });
+    });
+
+    describe('logout', () => {
+      it('revokes the token by its hash', async () => {
+        await service.logout({ refreshToken: 'some-token' });
+
+        expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+        expect(executeValues(0)[0]).toMatch(/^[0-9a-f]{64}$/);
+      });
+
+      it('does not fail for a token that does not exist', async () => {
+        prisma.$executeRaw.mockResolvedValueOnce(0);
+
+        await expect(service.logout({ refreshToken: 'nope' })).resolves.toBeUndefined();
+      });
     });
   });
 });

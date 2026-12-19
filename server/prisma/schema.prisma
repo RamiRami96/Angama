@@ -34,6 +34,7 @@ model User {
   interests    Interest[]
   hostedClub   Club?
   applications Application[]
+  refreshTokens RefreshToken[]
 }
 
 model Club {
@@ -77,4 +78,16 @@ model Interest {
   name  String @unique
   users User[]
   clubs Club[]
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }

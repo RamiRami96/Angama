@@ -2,14 +2,20 @@ import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/co
 import { PrismaService } from '../prisma/prisma.service.js';
 import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcryptjs';
+import { createHash, randomBytes } from 'crypto';
 import type { RegisterDto } from './dto/register.dto.js';
 import { User } from '../generated/prisma/client.js';
 import { LoginDto } from './dto/login.dto.js';
+import type { RefreshDto } from './dto/refresh.dto.js';
 
 type UserRow = User & {
     interests: string[];
     hostedClubId: string | null;
 }
+
+const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
 @Injectable()
 export class AuthService {
@@ -43,10 +49,10 @@ export class AuthService {
         })
 
 
-        const token = await this.jwt.signAsync({ sub: user.id });
+        const tokens = await this.issueTokens(user.id);
 
         return {
-            token,
+            ...tokens,
             user: { ...user, interests, role: 'user', hostedClubId: null }
         }
     }
@@ -76,11 +82,62 @@ export class AuthService {
 
         const { passwordHash, ...user} = row;
 
-        const token = await this.jwt.signAsync({ sub: user.id})
+        const tokens = await this.issueTokens(user.id);
 
         return {
-            token,
+            ...tokens,
             user: { ...user, role: user.hostedClubId ? 'organizer' : 'user'}
         }
+    }
+
+    async refresh({ refreshToken }: RefreshDto) {
+        const tokenHash = hashToken(refreshToken);
+
+        const rows = await this.prisma.$queryRaw<{ userId: string }[]>`
+            UPDATE "RefreshToken"
+            SET "revokedAt" = (NOW() AT TIME ZONE 'UTC')
+            WHERE "tokenHash" = ${tokenHash}
+                AND "revokedAt" IS NULL
+                AND "expiresAt" > (NOW() AT TIME ZONE 'UTC')
+            RETURNING "userId"
+        `
+
+        const row = rows[0];
+
+        if (!row) {
+            await this.prisma.$executeRaw`
+                UPDATE "RefreshToken"
+                SET "revokedAt" = (NOW() AT TIME ZONE 'UTC')
+                WHERE "revokedAt" IS NULL
+                    AND "userId" = (
+                        SELECT "userId" FROM "RefreshToken"
+                        WHERE "tokenHash" = ${tokenHash} AND "revokedAt" IS NOT NULL
+                    )
+            `
+
+            throw new UnauthorizedException('Log in again')
+        }
+
+        return this.issueTokens(row.userId)
+    }
+
+    async logout({ refreshToken }: RefreshDto): Promise<void> {
+        await this.prisma.$executeRaw`
+            UPDATE "RefreshToken"
+            SET "revokedAt" = (NOW() AT TIME ZONE 'UTC')
+            WHERE "tokenHash" = ${hashToken(refreshToken)} AND "revokedAt" IS NULL
+        `
+    }
+
+    private async issueTokens(userId: string) {
+        const token = await this.jwt.signAsync({ sub: userId });
+        const refreshToken = randomBytes(32).toString('base64url');
+
+        await this.prisma.$executeRaw`
+            INSERT INTO "RefreshToken" (id, "userId", "tokenHash", "expiresAt")
+            VALUES (gen_random_uuid(), ${userId}, ${hashToken(refreshToken)}, ${new Date(Date.now() + REFRESH_TOKEN_TTL_MS)})
+        `
+
+        return { token, refreshToken };
     }
 }

@@ -1,14 +1,15 @@
-import { HttpStatus, INestApplication, ValidationPipe } from '@nestjs/common';
+import { HttpStatus, INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
+import { setupApp } from '../src/app.setup.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 
 export async function createTestApp(): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = moduleRef.createNestApplication({ logger: false });
 
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
+  setupApp(app);
 
   await app.listen(0);
   return app;
@@ -35,7 +36,7 @@ export async function registerUser(app: INestApplication, name = 'Test User') {
     .send({ name, email, password: 'password123', interests: ['English'] })
     .expect(HttpStatus.OK);
 
-  return { token: res.body.token as string, id: res.body.user.id as string, email };
+  return { token: res.body.token as string, refreshToken: res.body.refreshToken as string, id: res.body.user.id as string, email };
 }
 
 export async function createClub(app: INestApplication, token: string, overrides: object = {}) {

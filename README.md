@@ -82,3 +82,15 @@ Edit `src/shared/theme/tokens.js`. Tailwind and the TypeScript code both read it
 `pnpm test:e2e` needs PostgreSQL running. It creates and migrates a separate database named like
 yours with `_test` added (`angama` becomes `angama_test`), so your development data is never touched.
 Tests run one file after another and empty the `User`, `Club` and `Application` tables before each test.
+
+### Security (server)
+
+- **Headers:** `helmet` sets the standard security headers on every response.
+- **Rate limits:** 100 requests a minute per IP address on every route, and 5 a minute on `POST /auth/login`
+  and `POST /auth/register`. Over the limit the server answers `429` with a `Retry-After` header.
+  Counters live in memory, so they reset when the server restarts.
+- **Refresh tokens:** `register` and `login` return `token` (short-lived) and `refreshToken` (30 days, one use).
+  - `POST /auth/refresh` with `{ "refreshToken": "..." }` returns a new pair. The old refresh token stops working.
+  - If an already used refresh token is sent again, all sessions of that user are closed.
+  - `POST /auth/logout` with `{ "refreshToken": "..." }` ends that session and answers `204`.
+  - Only a SHA-256 hash of each refresh token is stored in the `RefreshToken` table.
