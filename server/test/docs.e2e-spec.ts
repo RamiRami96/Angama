@@ -44,8 +44,11 @@ describe('API documentation (e2e)', () => {
     }
   });
 
-  it('marks every route except login, register, refresh and logout as needing a token', () => {
-    const open = ['/v1/auth/register', '/v1/auth/login', '/v1/auth/refresh', '/v1/auth/logout'];
+  it('marks every route except the open auth routes as needing a token', () => {
+    const open = [
+      '/v1/auth/register', '/v1/auth/login', '/v1/auth/refresh', '/v1/auth/logout',
+      '/v1/auth/verify-email', '/v1/auth/forgot-password', '/v1/auth/reset-password',
+    ];
 
     for (const { path, method, operation } of operations()) {
       const needsToken = (operation.security ?? []).length > 0;

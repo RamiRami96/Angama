@@ -1,19 +1,25 @@
-import { ConflictException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, UnauthorizedException } from '@nestjs/common';
 import type { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcryptjs';
 import { AuthService } from './auth.service.js';
+import type { MailService } from '../mail/mail.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
 describe('AuthService', () => {
   const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
   const jwt = { signAsync: vi.fn() };
+  const mail = { send: vi.fn() };
   let service: AuthService;
 
   beforeEach(() => {
     vi.resetAllMocks();
     prisma.$transaction.mockImplementation(async (callback) => callback(prisma));
     jwt.signAsync.mockResolvedValue('jwt-token');
-    service = new AuthService(prisma as unknown as PrismaService, jwt as unknown as JwtService);
+    service = new AuthService(
+      prisma as unknown as PrismaService,
+      jwt as unknown as JwtService,
+      mail as unknown as MailService,
+    );
   });
 
   describe('register', () => {
@@ -45,14 +51,98 @@ describe('AuthService', () => {
 
       const result = await service.register(dto);
 
-      // one write links the interests, the other stores the refresh token
-      expect(prisma.$executeRaw).toHaveBeenCalledTimes(2);
+      // links the interests, stores the email token, stores the refresh token
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(3);
       expect(jwt.signAsync).toHaveBeenCalledWith({ sub: 'u1' });
       expect(result).toEqual({
         token: 'jwt-token',
         refreshToken: expect.any(String),
         user: { ...created, interests: ['English', 'Debate'], role: 'user', hostedClubId: null },
       });
+    });
+  });
+
+  describe('email confirmation mail', () => {
+    it('mails a token to the new user, and stores only its hash', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'u1', name: 'Mira', email: 'mira@x.io', city: '', avatarUrl: null }]);
+
+      await service.register({ name: 'Mira', email: 'mira@x.io', password: 'password123', interests: [] });
+
+      const [to, , text] = mail.send.mock.calls[0];
+      const token = text.match(/token: (\S+)$/)?.[1];
+      expect(to).toBe('mira@x.io');
+      expect(token).toBeTruthy();
+      const [, , tokenHash] = prisma.$executeRaw.mock.calls[1].slice(1);
+      expect(tokenHash).toMatch(/^[0-9a-f]{64}$/);
+      expect(tokenHash).not.toBe(token);
+    });
+  });
+
+  describe('verifyEmail', () => {
+    it('throws 400 when the token is unknown, used or expired', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(service.verifyEmail({ token: 'x' })).rejects.toThrow(BadRequestException);
+    });
+
+    it('looks the token up by its hash, never by the token itself', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'u1' }]);
+
+      await service.verifyEmail({ token: 'secret' });
+
+      const [tokenHash] = prisma.$queryRaw.mock.calls[0].slice(1);
+      expect(tokenHash).toMatch(/^[0-9a-f]{64}$/);
+    });
+  });
+
+  describe('resendVerification', () => {
+    it('throws 401 when the user is gone', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(service.resendVerification('u1')).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('sends a new token', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ email: 'm@x.io' }]);
+
+      await service.resendVerification('u1');
+
+      expect(mail.send).toHaveBeenCalledWith('m@x.io', expect.any(String), expect.stringContaining('token: '));
+    });
+  });
+
+  describe('forgotPassword', () => {
+    it('sends nothing and does not fail for an unknown email', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(service.forgotPassword({ email: 'No@x.io' })).resolves.toBeUndefined();
+      expect(mail.send).not.toHaveBeenCalled();
+    });
+
+    it('sends a reset token to a known email', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'u1' }]);
+
+      await service.forgotPassword({ email: 'M@x.io' });
+
+      expect(mail.send).toHaveBeenCalledWith('m@x.io', expect.any(String), expect.stringContaining('token: '));
+    });
+  });
+
+  describe('resetPassword', () => {
+    it('throws 400 when the token is unknown, used or expired', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(service.resetPassword({ token: 'x', password: 'new-password1' })).rejects.toThrow(BadRequestException);
+    });
+
+    it('stores a hash of the new password, not the password', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'u1' }]);
+
+      await service.resetPassword({ token: 'x', password: 'new-password1' });
+
+      const [, passwordHash] = prisma.$queryRaw.mock.calls[0].slice(1);
+      expect(passwordHash).not.toBe('new-password1');
+      expect(await bcrypt.compare('new-password1', passwordHash)).toBe(true);
     });
   });
 
@@ -123,7 +213,7 @@ describe('AuthService', () => {
 
       const { refreshToken } = await service.register({ name: 'Mira', email: 'm@x.io', password: 'password123', interests: [] });
 
-      const [userId, tokenHash] = executeValues(1);
+      const [userId, tokenHash] = executeValues(2);
       expect(userId).toBe('u1');
       expect(tokenHash).toMatch(/^[0-9a-f]{64}$/);
       expect(tokenHash).not.toBe(refreshToken);

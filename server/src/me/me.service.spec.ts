@@ -72,7 +72,7 @@ describe('MeService', () => {
 
       // UPDATE user, DELETE old interests, INSERT new interests
       expect(prisma.$executeRaw).toHaveBeenCalledTimes(3);
-      expect(prisma.$executeRaw.mock.calls[0].slice(1)).toEqual(['New Name', 'new@x.io', 'Almaty', 'u1']);
+      expect(prisma.$executeRaw.mock.calls[0].slice(1)).toEqual(['New Name', 'new@x.io', 'Almaty', 'new@x.io', 'u1']);
       expect(prisma.$executeRaw.mock.calls[2].slice(1)).toEqual(['u1', ['Debate', 'Mafia']]);
     });
   });

@@ -2,11 +2,21 @@ import { HttpStatus, INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
+import { MailService } from '../src/mail/mail.service.js';
 import { setupApp } from '../src/app.setup.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 
+export const outbox: { to: string; subject: string; text: string }[] = [];
+
+export const lastMailTo = (email: string) => outbox.findLast((mail) => mail.to === email);
+
+export const tokenIn = (mail?: { text: string }) => mail?.text.match(/token: (\S+)/)?.[1] ?? '';
+
 export async function createTestApp(): Promise<INestApplication> {
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(MailService)
+    .useValue({ send: async (to: string, subject: string, text: string) => { outbox.push({ to, subject, text }); } })
+    .compile();
   const app = moduleRef.createNestApplication({ logger: false });
 
   setupApp(app);

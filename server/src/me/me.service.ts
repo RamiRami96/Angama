@@ -24,6 +24,7 @@ export class MeService {
     async findMe(userId: string): Promise<MeRow> {
         const rows = await this.prisma.$queryRaw<MeRow[]>`
             SELECT u.id, u.name, u.email, u.city, u."avatarUrl",
+                u."emailVerifiedAt" IS NOT NULL AS "emailVerified",
                 ARRAY(SELECT i.name FROM "_InterestToUser" iu
                     JOIN "Interest" i ON i.id = iu."A"
                     WHERE iu."B" = u.id ORDER BY i.name) AS interests,
@@ -53,7 +54,8 @@ export class MeService {
 
             const updated = await tx.$executeRaw`
                 UPDATE "User"
-                SET name = ${dto.name}, email = ${email}, city = ${dto.city}
+                SET name = ${dto.name}, email = ${email}, city = ${dto.city},
+                    "emailVerifiedAt" = CASE WHEN email = ${email} THEN "emailVerifiedAt" ELSE NULL END
                 WHERE id = ${userId}
             `
 

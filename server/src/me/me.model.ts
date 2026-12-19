@@ -9,6 +9,7 @@ export type MeRow = {
     interests: string[];
     hostedClubId: string | null;
     role: string;
+    emailVerified: boolean;
 }
 
 export type ApplicationRow = ClubRow & {

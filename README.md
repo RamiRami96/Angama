@@ -125,3 +125,16 @@ data: {"id":"...","clubId":"...","userId":"...","message":"...","status":"pendin
 The event only says that a new application exists. Reload `GET /v1/clubs/:id/requests` to show who applied. Swagger UI cannot read the stream; try it with `curl -N -H "Authorization: Bearer <token>" http://localhost:3000/v1/requests/stream`.
 
 Events live in the server's memory, so this works with one server instance. With several instances, send the events through Redis pub/sub instead. The browser `EventSource` cannot send headers, so the client needs an SSE library that can (for example `react-native-sse`).
+
+### Email verification and password reset (server)
+
+| Route | What it does |
+| --- | --- |
+| `POST /v1/auth/verify-email` `{ token }` | Confirms the email. The token works once and for 24 hours |
+| `POST /v1/auth/resend-verification` (needs a login) | Mails a new token |
+| `POST /v1/auth/forgot-password` `{ email }` | Mails a reset token. Always answers 204, so nobody can find out who is registered |
+| `POST /v1/auth/reset-password` `{ token, password }` | Sets a new password and logs the user out everywhere. The token works once and for 1 hour |
+
+Register mails the first token. `GET /v1/me` returns `emailVerified`; changing the email in `PATCH /v1/me` makes it `false` again. Nothing is blocked for users who have not verified yet. Tokens are stored only as a SHA-256 hash.
+
+**Mail is not sent yet.** `MailService` (`server/src/mail/mail.service.ts`) only writes the email to the server log, so in development copy the token from there. To send real email, replace the body of `send` with an SMTP client such as nodemailer.
