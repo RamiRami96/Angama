@@ -1,4 +1,4 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { HttpStatus, INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
@@ -6,13 +6,10 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 
 export async function createTestApp(): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  const app = moduleRef.createNestApplication();
+  const app = moduleRef.createNestApplication({ logger: false });
 
-  // Keep in sync with src/main.ts
   app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
 
-  // Listen once: supertest would otherwise start a server per request, which spreads
-  // "simultaneous" requests out and hides race conditions.
   await app.listen(0);
   return app;
 }
@@ -22,7 +19,6 @@ export async function closeTestApp(app: INestApplication) {
   await app.close();
 }
 
-// Empties the tables the tests write to. "Interest" is left alone.
 export async function resetDb(app: INestApplication) {
   await app.get(PrismaService).$executeRaw`TRUNCATE "Application", "Club", "User" CASCADE`;
 }
@@ -37,7 +33,7 @@ export async function registerUser(app: INestApplication, name = 'Test User') {
   const res = await request(app.getHttpServer())
     .post('/auth/register')
     .send({ name, email, password: 'password123', interests: ['English'] })
-    .expect(200);
+    .expect(HttpStatus.OK);
 
   return { token: res.body.token as string, id: res.body.user.id as string, email };
 }
@@ -58,7 +54,7 @@ export async function createClub(app: INestApplication, token: string, overrides
       interests: ['English'],
       ...overrides,
     })
-    .expect(201);
+    .expect(HttpStatus.CREATED);
 
   return res.body as { id: string };
 }
