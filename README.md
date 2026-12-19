@@ -112,3 +112,16 @@ Tests run one file after another and empty the `User`, `Club` and `Application` 
 in `clubs:version`, which is part of every key, so old entries are never read again. If Redis is down the
 server answers from the database. New code that changes what the list shows must call
 `cache.invalidate(CLUBS_CACHE)` after saving.
+
+### Live requests for the host (server)
+
+`GET /v1/requests/stream` is a Server-Sent Events stream (needs the `Authorization: Bearer` header). When someone applies to a club you host, you get an event right away:
+
+```
+event: request
+data: {"id":"...","clubId":"...","userId":"...","message":"...","status":"pending","createdAt":"..."}
+```
+
+The event only says that a new application exists. Reload `GET /v1/clubs/:id/requests` to show who applied. Swagger UI cannot read the stream; try it with `curl -N -H "Authorization: Bearer <token>" http://localhost:3000/v1/requests/stream`.
+
+Events live in the server's memory, so this works with one server instance. With several instances, send the events through Redis pub/sub instead. The browser `EventSource` cannot send headers, so the client needs an SSE library that can (for example `react-native-sse`).

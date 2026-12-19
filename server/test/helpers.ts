@@ -60,11 +60,11 @@ export async function createClub(app: INestApplication, token: string, overrides
   return res.body as { id: string };
 }
 
-export function apply(app: INestApplication, token: string, clubId: string) {
+export function apply(app: INestApplication, token: string, clubId: string, message = 'Please let me in') {
   return request(app.getHttpServer())
     .post(`/v1/clubs/${clubId}/applications`)
     .set(authHeader(token))
-    .send({ message: 'Please let me in' });
+    .send({ message });
 }
 
 export function review(app: INestApplication, token: string, applicationId: string, status: 'approved' | 'declined') {

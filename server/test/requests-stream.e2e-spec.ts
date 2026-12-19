@@ -1,0 +1,101 @@
+import { HttpStatus, INestApplication } from '@nestjs/common';
+import type { AddressInfo } from 'node:net';
+import { apply, authHeader, closeTestApp, createClub, createTestApp, registerUser, resetDb } from './helpers.js';
+
+describe('Live requests for the host (e2e)', () => {
+  let app: INestApplication;
+  const connections: AbortController[] = [];
+
+  beforeAll(async () => { app = await createTestApp(); });
+  afterAll(() => closeTestApp(app));
+  beforeEach(() => resetDb(app));
+  afterEach(() => {
+    connections.forEach((connection) => connection.abort());
+    connections.length = 0;
+  });
+
+  async function openStream(token: string) {
+    const { port } = app.getHttpServer().address() as AddressInfo;
+    const abort = new AbortController();
+    connections.push(abort);
+
+    const res = await fetch(`http://127.0.0.1:${port}/v1/requests/stream`, { headers: authHeader(token), signal: abort.signal });
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let received = '';
+
+    async function waitFor(text: string, waitMs = 1500) {
+      const timeout = new Promise<void>((resolve) => setTimeout(resolve, waitMs));
+
+      const read = (async () => {
+        while (!received.includes(text)) {
+          const { value, done } = await reader.read();
+          if (done) return;
+          received += decoder.decode(value);
+        }
+      })();
+
+      await Promise.race([read, timeout]);
+      return received;
+    }
+
+    return { res, waitFor };
+  }
+
+  it('is closed without a token', async () => {
+    const { port } = app.getHttpServer().address() as AddressInfo;
+
+    const res = await fetch(`http://127.0.0.1:${port}/v1/requests/stream`);
+
+    expect(res.status).toBe(HttpStatus.UNAUTHORIZED);
+  });
+
+  it('opens an event stream', async () => {
+    const host = await registerUser(app, 'Host');
+
+    const { res } = await openStream(host.token);
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.headers.get('content-type')).toContain('text/event-stream');
+  });
+
+  it('pushes a new request to the host of the club', async () => {
+    const host = await registerUser(app, 'Host');
+    const guest = await registerUser(app, 'Guest Ann');
+    const club = await createClub(app, host.token);
+    const stream = await openStream(host.token);
+
+    await apply(app, guest.token, club.id, 'Let me in').expect(HttpStatus.CREATED);
+
+    const text = await stream.waitFor('Let me in');
+    expect(text).toContain('event: request');
+    expect(text).toContain(`"clubId":"${club.id}"`);
+    expect(text).toContain(`"userId":"${guest.id}"`);
+  });
+
+  it('does not push it to another user', async () => {
+    const host = await registerUser(app, 'Host');
+    const guest = await registerUser(app, 'Guest Ann');
+    const stranger = await registerUser(app, 'Stranger');
+    const club = await createClub(app, host.token);
+    const strangerStream = await openStream(stranger.token);
+    const hostStream = await openStream(host.token);
+
+    await apply(app, guest.token, club.id, 'Let me in').expect(HttpStatus.CREATED);
+
+    expect(await hostStream.waitFor('Let me in')).toContain('Let me in');
+    expect(await strangerStream.waitFor('Let me in', 300)).not.toContain('Let me in');
+  });
+
+  it('pushes nothing when the application is refused', async () => {
+    const host = await registerUser(app, 'Host');
+    const guest = await registerUser(app, 'Guest Ann');
+    const club = await createClub(app, host.token);
+    await apply(app, guest.token, club.id, 'Let me in').expect(HttpStatus.CREATED);
+    const stream = await openStream(host.token);
+
+    await apply(app, guest.token, club.id, 'Again').expect(HttpStatus.CONFLICT);
+
+    expect(await stream.waitFor('Again', 300)).not.toContain('Again');
+  });
+});

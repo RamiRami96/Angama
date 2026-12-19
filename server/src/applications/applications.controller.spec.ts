@@ -1,7 +1,10 @@
+import { firstValueFrom } from 'rxjs';
 import { GUARDS_METADATA } from '@nestjs/common/constants.js';
 import type { CommandBus, QueryBus } from '@nestjs/cqrs';
+import type { Application } from '../generated/prisma/client.js';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { ApplicationsController } from './applications.controller.js';
+import { RequestsStream } from './requests.stream.js';
 import { ApplyToClubCommand } from './commands/apply-to-club.command.js';
 import { LeaveClubCommand } from './commands/leave-club.command.js';
 import { ReviewRequestCommand } from './commands/review-request.command.js';
@@ -12,11 +15,13 @@ describe('ApplicationsController', () => {
   const commandBus = { execute: vi.fn() };
   const queryBus = { execute: vi.fn() };
   const req = { userId: 'u1' };
+  let stream: RequestsStream;
   let controller: ApplicationsController;
 
   beforeEach(() => {
     vi.resetAllMocks();
-    controller = new ApplicationsController(commandBus as unknown as CommandBus, queryBus as unknown as QueryBus);
+    stream = new RequestsStream();
+    controller = new ApplicationsController(commandBus as unknown as CommandBus, queryBus as unknown as QueryBus, stream);
   });
 
   it('is protected by AuthGuard', () => {
@@ -56,5 +61,14 @@ describe('ApplicationsController', () => {
 
     await expect(controller.leave('c1', req)).resolves.toBe('result');
     expect(commandBus.execute).toHaveBeenCalledWith(new LeaveClubCommand('c1', 'u1'));
+  });
+
+  it('streamRequests sends the requests of the current host', async () => {
+    const item = { id: 'a1', clubId: 'c1', userId: 'u2', message: 'hi' } as Application;
+    const next = firstValueFrom(controller.streamRequests(req));
+
+    stream.emit('u1', item);
+
+    await expect(next).resolves.toEqual({ type: 'request', data: item });
   });
 });

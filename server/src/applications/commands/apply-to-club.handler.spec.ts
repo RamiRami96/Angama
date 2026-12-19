@@ -1,19 +1,25 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { CacheService } from '../../cache/cache.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
+import type { RequestsStream } from '../requests.stream.js';
 import { ApplyToClubCommand } from './apply-to-club.command.js';
 import { ApplyToClubHandler } from './apply-to-club.handler.js';
 
 describe('ApplyToClubHandler', () => {
   const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
   const cache = { remember: vi.fn(), invalidate: vi.fn() };
+  const stream = { emit: vi.fn() };
   let handler: ApplyToClubHandler;
 
   const valuesOf = (call: number) => prisma.$queryRaw.mock.calls[call].slice(1);
 
   beforeEach(() => {
     vi.resetAllMocks();
-    handler = new ApplyToClubHandler(prisma as unknown as PrismaService, cache as unknown as CacheService);
+    handler = new ApplyToClubHandler(
+      prisma as unknown as PrismaService,
+      cache as unknown as CacheService,
+      stream as unknown as RequestsStream,
+    );
   });
 
   describe('execute', () => {
@@ -60,6 +66,23 @@ describe('ApplyToClubHandler', () => {
       await handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'));
 
       expect(cache.invalidate).toHaveBeenCalledWith('clubs');
+    });
+
+    it('tells the host about the new application', async () => {
+      const application = { id: 'a1', userId: 'u1', clubId: 'c1', message: 'hi' };
+      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'host', isFull: false }]).mockResolvedValueOnce([application]);
+
+      await handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'));
+
+      expect(stream.emit).toHaveBeenCalledWith('host', application);
+    });
+
+    it('publishes nothing when the command is refused', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'host', isFull: false }]).mockResolvedValueOnce([]);
+
+      await expect(handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'))).rejects.toThrow();
+
+      expect(stream.emit).not.toHaveBeenCalled();
     });
 
     it('leaves the club list alone when the command is refused', async () => {

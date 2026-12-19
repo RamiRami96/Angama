@@ -1,6 +1,7 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiCreatedResponse, ApiForbiddenResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiParam, ApiQuery, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, MessageEvent, Param, Patch, Post, Query, Req, Sse, UseGuards } from '@nestjs/common';
+import { ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiCreatedResponse, ApiForbiddenResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiParam, ApiProduces, ApiQuery, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import { Observable } from 'rxjs';
 import { ApplyDto } from './dto/apply.dto.js';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { ReviewDto } from './dto/review.dto.js';
@@ -11,6 +12,7 @@ import { WithdrawApplicationCommand } from './commands/withdraw-application.comm
 import { FindRequestsQuery } from './queries/find-requests.query.js';
 import { ApplicationResponse, RequestsPageResponse } from './dto/application.response.js';
 import { ErrorResponse } from '../common/error.response.js';
+import { RequestsStream } from './requests.stream.js';
 
 @ApiTags('Applications')
 @ApiBearerAuth()
@@ -21,6 +23,7 @@ export class ApplicationsController {
     constructor(
         private readonly commandBus: CommandBus,
         private readonly queryBus: QueryBus,
+        private readonly requestsStream: RequestsStream,
     ) {}
 
     @Post('clubs/:id/applications')
@@ -43,6 +46,14 @@ export class ApplicationsController {
     @ApiNotFoundResponse({ description: 'No club with this id', type: ErrorResponse })
     findRequests(@Param('id') id: string, @Query('page') page: string | undefined, @Req() req: { userId: string }) {
         return this.queryBus.execute(new FindRequestsQuery(id, req.userId, page))
+    }
+
+    @Sse('requests/stream')
+    @ApiOperation({ summary: 'Live stream of new requests to your clubs', description: 'Server-Sent Events. Sends a "request" event with the new application each time someone applies to a club you host. Reload the requests list to see who applied. Swagger UI cannot read this stream; use an SSE client that can send the Authorization header.' })
+    @ApiProduces('text/event-stream')
+    @ApiOkResponse({ description: 'An open event stream' })
+    streamRequests(@Req() req: { userId: string }): Observable<MessageEvent> {
+        return this.requestsStream.forHost(req.userId);
     }
 
     @Patch('requests/:id')

@@ -3,6 +3,7 @@ import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { CacheService, CLUBS_CACHE } from '../../cache/cache.service.js';
 import type { Application } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { RequestsStream } from '../requests.stream.js';
 import { ApplyToClubCommand } from './apply-to-club.command.js';
 
 @CommandHandler(ApplyToClubCommand)
@@ -10,6 +11,7 @@ export class ApplyToClubHandler implements ICommandHandler<ApplyToClubCommand> {
     constructor(
         private readonly prisma: PrismaService,
         private readonly cache: CacheService,
+        private readonly stream: RequestsStream,
     ) {}
 
     async execute({ clubId, userId, message }: ApplyToClubCommand): Promise<Application> {
@@ -41,6 +43,8 @@ export class ApplyToClubHandler implements ICommandHandler<ApplyToClubCommand> {
         if (!row) throw new ConflictException('You already applied')
 
         await this.cache.invalidate(CLUBS_CACHE);
+
+        this.stream.emit(club.hostId, row);
 
         return row
     }
