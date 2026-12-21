@@ -183,3 +183,24 @@ k6 run load/clubs.js     # 20 users for 45 seconds: list clubs, open one club
 ```
 
 It fails when more than 1% of requests fail or p95 is above 300 ms.
+
+### Docker (server)
+
+`server/Dockerfile` builds the API in three steps (install and build, production-only dependencies, a small final image that runs as the `node` user and has a health check on `/health`). `server/docker-compose.yml` starts everything:
+
+| Service | What it does |
+| --- | --- |
+| `db` | PostgreSQL 17 with its data in the `pgdata` volume. Not published to your computer, so it does not clash with a local PostgreSQL |
+| `redis` | Redis for the club list cache |
+| `migrate` | Runs `prisma migrate deploy` once and exits |
+| `server` | The API on http://localhost:3000. Starts only after `migrate` succeeded and Redis is healthy. Local avatars go to the `uploads` volume |
+
+```bash
+cd server
+docker compose up --build      # first start; later: docker compose up
+docker compose down            # stop, keeps the data; add -v to delete the data too
+```
+
+`server/.env` is passed to the API, so it needs `JWT_SECRET` (and `PUBLIC_URL`, `S3_*` and `AWS_*` if you use them). `DATABASE_URL`, `REDIS_URL` and `PORT` in that file are ignored: compose sets them to the containers. The compose file uses the throw-away database password `angama`, so it is for development only; change it before you put the stack on a server.
+
+Not tested with a real Docker yet: I ran every Dockerfile step (install, `prisma generate`, build, production install, the migrate command and the server from those files) on the host, but not the image build or `docker compose up` itself.

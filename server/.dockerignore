@@ -1,0 +1,10 @@
+node_modules
+dist
+*.tsbuildinfo
+.env
+uploads
+src/generated
+test
+load
+monitoring
+.git
