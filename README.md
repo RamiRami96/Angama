@@ -192,6 +192,7 @@ It fails when more than 1% of requests fail or p95 is above 300 ms.
 | --- | --- |
 | `db` | PostgreSQL 17 with its data in the `pgdata` volume. Not published to your computer, so it does not clash with a local PostgreSQL |
 | `redis` | Redis for the club list cache |
+| `rabbitmq` | RabbitMQ for the email queue |
 | `migrate` | Runs `prisma migrate deploy` once and exits |
 | `server` | The API on http://localhost:3000. Starts only after `migrate` succeeded and Redis is healthy. Local avatars go to the `uploads` volume |
 
@@ -201,6 +202,24 @@ docker compose up --build      # first start; later: docker compose up
 docker compose down            # stop, keeps the data; add -v to delete the data too
 ```
 
-`server/.env` is passed to the API, so it needs `JWT_SECRET` (and `PUBLIC_URL`, `S3_*` and `AWS_*` if you use them). `DATABASE_URL`, `REDIS_URL` and `PORT` in that file are ignored: compose sets them to the containers. The compose file uses the throw-away database password `angama`, so it is for development only; change it before you put the stack on a server.
+`server/.env` is passed to the API, so it needs `JWT_SECRET` (and `PUBLIC_URL`, `S3_*` and `AWS_*` if you use them). `DATABASE_URL`, `REDIS_URL`, `RABBITMQ_URL` and `PORT` in that file are ignored: compose sets them to the containers. The compose file uses the throw-away database password `angama`, so it is for development only; change it before you put the stack on a server.
 
 Not tested with a real Docker yet: I ran every Dockerfile step (install, `prisma generate`, build, production install, the migrate command and the server from those files) on the host, but not the image build or `docker compose up` itself.
+
+### Email queue with RabbitMQ (server)
+
+Emails (the confirmation and the password reset mail) go through a RabbitMQ queue, so the request does not wait for the mail server. It is **optional**: without `RABBITMQ_URL` the server sends the mail directly.
+
+```
+register / forgot-password  →  queue "mail"  →  consumer in the server  →  MailService.deliver (sends the mail)
+                                   │ the consumer failed
+                                   ▼
+                              queue "mail.dead"  (kept for you to look at)
+```
+
+- `brew install rabbitmq`, `brew services start rabbitmq`, and add `RABBITMQ_URL=amqp://localhost:5672` to `server/.env`. `rabbitmqctl list_queues name messages consumers` shows the queues.
+- Messages are persistent and the queues are durable. A message leaves the queue only after the consumer finished (`ack`); if the consumer throws, it goes to `mail.dead` and the next message is processed.
+- With `RABBITMQ_URL` set the broker must be running: the server does not start without it, and it does not reconnect if the connection drops later (restart the server). If queueing a mail fails, the registration still works and the error is logged; the user can ask for a new mail with `POST /v1/auth/resend-verification`.
+- Delivery is "at least once": in rare cases a mail is delivered twice. Nothing reads `mail.dead` and failed mails are not retried yet.
+- `MailService.deliver` still only writes the mail to the log. Put the real SMTP call there.
+- `pnpm test:e2e` needs RabbitMQ on `localhost:5672` for `test/queue.e2e-spec.ts` (like PostgreSQL and Redis for the other tests). It uses its own queue names and removes them.

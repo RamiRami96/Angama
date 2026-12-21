@@ -19,6 +19,16 @@ services:
       interval: 5s
       retries: 10
 
+  rabbitmq:
+    image: rabbitmq:4-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: angama
+      RABBITMQ_DEFAULT_PASS: angama
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      interval: 10s
+      retries: 10
+
   migrate:
     build:
       context: .
@@ -38,6 +48,7 @@ services:
     environment:
       DATABASE_URL: postgresql://angama:angama@db:5432/angama
       REDIS_URL: redis://redis:6379
+      RABBITMQ_URL: amqp://angama:angama@rabbitmq:5672
       PORT: 3000
     volumes:
       - uploads:/app/uploads
@@ -45,6 +56,8 @@ services:
       migrate:
         condition: service_completed_successfully
       redis:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
 volumes:
