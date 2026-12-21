@@ -223,3 +223,14 @@ register / forgot-password  →  queue "mail"  →  consumer in the server  → 
 - Delivery is "at least once": in rare cases a mail is delivered twice. Nothing reads `mail.dead` and failed mails are not retried yet.
 - `MailService.deliver` still only writes the mail to the log. Put the real SMTP call there.
 - `pnpm test:e2e` needs RabbitMQ on `localhost:5672` for `test/queue.e2e-spec.ts` (like PostgreSQL and Redis for the other tests). It uses its own queue names and removes them.
+
+### Production readiness (server)
+
+| Setting in `server/.env` | Meaning |
+| --- | --- |
+| `DATABASE_URL`, `JWT_SECRET` | Required. The server refuses to start without them and names the missing ones |
+| `CORS_ORIGINS` | Comma-separated list of web addresses that may call the API from a browser, for example `https://app.example.com,https://admin.example.com`. Not set = no CORS headers (the mobile app does not need them; `expo start --web` does) |
+| `TRUST_PROXY` | Number of proxies in front of the server (`1` behind one load balancer). Without it the server sees the proxy's address for every user, so **all users share one rate limit** |
+
+- **Shutdown** (`SIGTERM` or `SIGINT`, for example `docker stop` or a deploy): the server closes the live streams, waits up to 8 seconds for running requests to finish, then closes the connections, PostgreSQL, Redis and RabbitMQ and exits. Requests still running after 8 seconds are cut. `docker compose` waits 10 seconds before it kills the container.
+- There is no roles guard on purpose: every permission is "you own this" (host-only routes check the club's host), and there is no admin role to protect.

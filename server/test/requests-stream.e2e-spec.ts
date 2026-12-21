@@ -50,6 +50,21 @@ describe('Live requests for the host (e2e)', () => {
     expect(res.status).toBe(HttpStatus.UNAUTHORIZED);
   });
 
+  it('ends open streams and shuts down cleanly when the app closes', async () => {
+    const own = await createTestApp();
+    const host = await registerUser(own, 'Host');
+    const { port } = own.getHttpServer().address() as AddressInfo;
+    const res = await fetch(`http://127.0.0.1:${port}/v1/requests/stream`, { headers: authHeader(host.token) });
+    const reader = res.body!.getReader();
+    const ended = (async () => { while (!(await reader.read()).done); return true; })().catch(() => true);
+    const startedAt = Date.now();
+
+    await closeTestApp(own);
+
+    expect(await ended).toBe(true);
+    expect(Date.now() - startedAt).toBeLessThan(2000);
+  });
+
   it('opens an event stream', async () => {
     const host = await registerUser(app, 'Host');
 

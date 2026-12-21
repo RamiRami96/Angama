@@ -1,8 +1,8 @@
-import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
 import { Channel, ChannelModel, connect } from 'amqplib';
 
 @Injectable()
-export class QueueService implements OnModuleDestroy {
+export class QueueService implements OnApplicationShutdown {
     private readonly logger = new Logger(QueueService.name);
     private connection?: Promise<ChannelModel>;
     private channel?: Promise<Channel>;
@@ -36,7 +36,7 @@ export class QueueService implements OnModuleDestroy {
         });
     }
 
-    async onModuleDestroy() {
+    async onApplicationShutdown() {
         await this.connection?.then((connection) => connection.close(), () => undefined);
     }
 

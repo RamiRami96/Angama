@@ -17,7 +17,7 @@ describe('RabbitMQ queue (needs RabbitMQ on localhost:5672)', () => {
   afterEach(async () => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
-    await service.onModuleDestroy();
+    await service.onApplicationShutdown();
 
     const connection = await connect(url);
     const channel = await connection.createChannel();

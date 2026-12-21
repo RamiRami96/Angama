@@ -39,6 +39,16 @@ describe('RequestsStream', () => {
     expect(second).toHaveLength(1);
   });
 
+  it('ends every open stream when the app shuts down', () => {
+    let finished = 0;
+    stream.forHost('host').subscribe({ complete: () => finished++ });
+    stream.forHost('other').subscribe({ complete: () => finished++ });
+
+    stream.onModuleDestroy();
+
+    expect(finished).toBe(2);
+  });
+
   it('stops sending after the host disconnects', () => {
     const received: unknown[] = [];
     const subscription = stream.forHost('host').subscribe((event) => received.push(event));

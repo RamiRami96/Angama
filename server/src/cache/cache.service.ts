@@ -1,11 +1,11 @@
-import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
 import { Redis } from 'ioredis';
 import { cacheLookups } from '../metrics/metrics.js';
 
 export const CLUBS_CACHE = 'clubs';
 
 @Injectable()
-export class CacheService implements OnModuleDestroy {
+export class CacheService implements OnApplicationShutdown {
     private readonly logger = new Logger(CacheService.name);
 
     private readonly redis = new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379', { enableOfflineQueue: false });
@@ -39,7 +39,7 @@ export class CacheService implements OnModuleDestroy {
         await this.redis.incr(`${group}:version`).catch(() => undefined);
     }
 
-    onModuleDestroy() {
+    onApplicationShutdown() {
         this.redis.disconnect();
     }
 }

@@ -16,6 +16,10 @@ export function setupApp(app: INestApplication) {
     (req.path === `/${DOCS_PATH}` || req.path.startsWith(`/${DOCS_PATH}/`) ? docsHeaders : apiHeaders)(req, res, next),
   );
 
+  const origins = process.env.CORS_ORIGINS?.split(',').map((origin) => origin.trim()).filter(Boolean);
+
+  if (origins?.length) app.enableCors({ origin: origins });
+
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
 
