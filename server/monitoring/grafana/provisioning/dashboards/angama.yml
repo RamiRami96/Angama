@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: angama
+    type: file
+    options:
+      path: ${ANGAMA_DASHBOARDS}

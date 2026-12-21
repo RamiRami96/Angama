@@ -154,3 +154,32 @@ Avatars (`POST /v1/me/avatar`) go to S3-compatible storage (AWS S3, Cloudflare R
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Keys that may write to the bucket |
 
 The `AWS_*` variables are the standard ones that the AWS SDK reads by itself. Old avatars are not deleted when a user uploads a new one.
+
+### Metrics and load testing (server)
+
+`GET /metrics` (no `/v1`, no token) returns Prometheus text: `http_request_duration_seconds` (method, route, status), `cache_lookups_total` (`hit` or `miss` of the Redis club list) and the Node defaults. The route is the pattern (`/v1/clubs/:id`), never the real id, and unknown paths all become `unmatched`. **Do not expose `/metrics` to the internet**: scrape it inside the network or block it at the proxy.
+
+**Prometheus and Grafana** (`brew install prometheus grafana`), from `server/`, each in its own terminal, with the server running on port 3000:
+
+```bash
+prometheus --config.file=monitoring/prometheus.yml
+```
+
+```bash
+grafana cli --homepath /opt/homebrew/opt/grafana/share/grafana plugins install prometheus   # once
+ANGAMA_DASHBOARDS=$PWD/monitoring/grafana/dashboards \
+GF_PATHS_PROVISIONING=$PWD/monitoring/grafana/provisioning \
+GF_SERVER_HTTP_PORT=3001 \
+grafana server --homepath /opt/homebrew/opt/grafana/share/grafana --config /opt/homebrew/etc/grafana/grafana.ini
+```
+
+Open http://localhost:3001 (`admin` / `admin`), dashboard **Angama API**. Grafana uses port 3001 because the API uses 3000, and the Homebrew build of Grafana 13 needs the Prometheus plugin installed once.
+
+**Load test** (`brew install k6`). It creates a user and a club, so run it against a test database with the rate limit off, never your real one:
+
+```bash
+DATABASE_URL=postgresql://.../angama_test THROTTLE_DISABLED=true pnpm start:prod
+k6 run load/clubs.js     # 20 users for 45 seconds: list clubs, open one club
+```
+
+It fails when more than 1% of requests fail or p95 is above 300 ms.

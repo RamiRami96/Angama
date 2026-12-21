@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { Redis } from 'ioredis';
+import { cacheLookups } from '../metrics/metrics.js';
 
 export const CLUBS_CACHE = 'clubs';
 
@@ -17,7 +18,12 @@ export class CacheService implements OnModuleDestroy {
             redisKey = `${group}:v${version}:${key}`;
 
             const cached = await this.redis.get(redisKey);
-            if (cached !== null) return JSON.parse(cached);
+            if (cached !== null) {
+                cacheLookups.inc({ result: 'hit' });
+                return JSON.parse(cached);
+            }
+
+            cacheLookups.inc({ result: 'miss' });
         } catch (error) {
             this.logger.warn(`Redis failed: ${(error as Error).message}`);
         }

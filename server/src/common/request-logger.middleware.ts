@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable, Logger, NestMiddleware } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import type { NextFunction, Response } from 'express';
+import { httpDuration } from '../metrics/metrics.js';
 import type { AppRequest } from './request.model.js';
 
 const SAFE_REQUEST_ID = /^[\w-]{1,64}$/;
@@ -19,7 +20,11 @@ export class RequestLoggerMiddleware implements NestMiddleware {
         const startedAt = process.hrtime.bigint();
 
         res.on('finish', () => {
-            const ms = Math.round(Number(process.hrtime.bigint() - startedAt) / 1e6);
+            const ns = Number(process.hrtime.bigint() - startedAt);
+            const ms = Math.round(ns / 1e6);
+
+            httpDuration.observe({ method: req.method, route: req.route?.path ?? 'unmatched', status: res.statusCode }, ns / 1e9);
+
             const path = req.originalUrl.split('?')[0];
             const line = `${req.method} ${path} ${res.statusCode} ${ms}ms requestId=${requestId} userId=${req.userId ?? '-'}`;
 
