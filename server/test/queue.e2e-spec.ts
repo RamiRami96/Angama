@@ -98,6 +98,18 @@ describe('RabbitMQ queue (needs RabbitMQ on localhost:5672)', () => {
     expect(handler.mock.calls.filter(([message]) => message.n === 2)).toHaveLength(1);
   });
 
+  it('moves the dead messages back to the queue so they get another try', async () => {
+    const handler = vi.fn(async () => undefined);
+    await service.consume(queue, handler);
+    await service.publish(`${queue}.dead`, { n: 1 });
+    await service.publish(`${queue}.dead`, { n: 2 });
+
+    await expect(service.replayDead(queue)).resolves.toBe(2);
+
+    await vi.waitFor(() => expect(handler.mock.calls).toEqual([[{ n: 1 }], [{ n: 2 }]]), { timeout: 3000 });
+    expect(await deadMessages()).toEqual([]);
+  });
+
   it('starts consuming again after the connection drops', async () => {
     const handler = vi.fn(async () => undefined);
     await service.consume(queue, handler);

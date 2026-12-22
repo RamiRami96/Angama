@@ -18,3 +18,9 @@ groups:
         for: 5m
         annotations:
           summary: 95% of requests take longer than 1 second
+
+      - alert: DeadLetters
+        expr: rabbitmq_detailed_queue_messages_ready{queue=~".+\\.dead"} > 0
+        for: 1m
+        annotations:
+          summary: Failed messages wait in a .dead queue, check the logs and run pnpm replay <queue>

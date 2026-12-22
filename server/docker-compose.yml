@@ -24,6 +24,8 @@ services:
     environment:
       RABBITMQ_DEFAULT_USER: angama
       RABBITMQ_DEFAULT_PASS: angama
+    ports:
+      - '15692:15692'
     healthcheck:
       test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
       interval: 10s

@@ -32,6 +32,22 @@ export class QueueService implements OnApplicationShutdown {
         await this.startConsumer(queue, handler);
     }
 
+    async replayDead(queue: string) {
+        const channel = await this.getChannel();
+        let count = 0;
+
+        await channel.assertQueue(`${queue}.dead`, { durable: true });
+
+        for (let message = await channel.get(`${queue}.dead`); message; message = await channel.get(`${queue}.dead`)) {
+            channel.sendToQueue(queue, message.content, { persistent: true });
+            await channel.waitForConfirms();
+            channel.ack(message);
+            count++;
+        }
+
+        return count;
+    }
+
     async onApplicationShutdown() {
         this.closing = true;
         clearTimeout(this.reconnectTimer);

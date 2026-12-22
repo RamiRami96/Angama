@@ -17,6 +17,7 @@ ENV NODE_ENV=production PORT=3000
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json ./
+COPY scripts ./scripts
 RUN mkdir uploads && chown node:node uploads
 USER node
 EXPOSE 3000

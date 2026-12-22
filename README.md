@@ -113,21 +113,22 @@ worker consumer: queue "mail" → skip ids in "ProcessedMessage" → MailService
 - **Outbox:** no user without its mail row, and RabbitMQ down only delays mails.
 - **Retry:** 3 attempts with a growing delay (`QUEUE_RETRY_DELAY_MS`, default 10 s, then 30 s), then `mail.dead` to inspect.
 - **Idempotency:** finished message ids are saved, repeats skipped. A crash between sending and saving can still send one mail twice.
+- **Dead letters:** `mail.dead` and `push.dead` keep failed messages. Fix the cause, then `pnpm replay mail` (or `push`; needs `pnpm build` and `RABBITMQ_URL`) moves them back for new attempts. In Docker: `docker compose exec worker node scripts/replay-dead.mjs mail`. Prometheus alert `DeadLetters` fires when one is not empty.
 - **Reconnect:** the worker reconnects every 3 s after a dropped connection.
 - **Scaling:** run more workers (`docker compose up --scale worker=3`).
-- **Cleanup:** daily at 03:00 (the worker's time zone): expired refresh and email tokens, and outbox and processed rows older than 7 days.
+- **Cleanup:** daily at 03:00 (the worker's time zone): expired refresh and email tokens, outbox and processed rows older than 7 days, and notifications older than 90 days.
 
 ### Notifications
 A new request notifies the host; approve or decline notifies the guest (saved in the same SQL statement as the change). `GET /v1/me/notifications` returns the latest 50 and the unread count; `POST /v1/me/notifications/read` marks all read. The app shows them on a Notifications screen (row on the Profile tab) and polls every 15 s, since React Native has no `EventSource`. 
 
-**Push to a locked phone:** the app asks permission after sign-in and sends its Expo token to `POST /v1/me/push-token` (table `PushToken`; a token belongs to one user, a shared phone moves to whoever signed in last). A new request and an approve or decline also send a push through the same outbox and worker as mails (the `push` queue), or directly when `RABBITMQ_URL` is not set. Settings: `EXPO_ACCESS_TOKEN` (optional) and `EXPO_PUSH_URL` (for tests). Tokens Expo reports as `DeviceNotRegistered` are deleted. It needs a real device and an EAS `projectId` in `app.json` (`extra.eas.projectId`), so it was not tried on a phone. On logout the app calls `DELETE /v1/me/push-token/:token`, so the next person on the phone does not get your pushes. Not built: deleting old notifications.
+**Push to a locked phone:** the app asks permission after sign-in and sends its Expo token to `POST /v1/me/push-token` (table `PushToken`; a token belongs to one user, a shared phone moves to whoever signed in last). A new request and an approve or decline also send a push through the same outbox and worker as mails (the `push` queue), or directly when `RABBITMQ_URL` is not set. Settings: `EXPO_ACCESS_TOKEN` (optional) and `EXPO_PUSH_URL` (for tests). Tokens Expo reports as `DeviceNotRegistered` are deleted. It needs a real device and an EAS `projectId` in `app.json` (`extra.eas.projectId`), so it was not tried on a phone. On logout the app calls `DELETE /v1/me/push-token/:token`, so the next person on the phone does not get your pushes.
 
 ### Tracing, errors and alerts
 All off until set, and they need `--import ./dist/instrument.js` (`pnpm start:prod`, `pnpm start:worker` and the Dockerfile have it, `pnpm start:dev` does not).
 - Trace linking: the outbox row stores the request's `traceparent`, so a worker's `send mail` or `send push` span joins the trace of the request that caused it.
 - `OTEL_EXPORTER_OTLP_ENDPOINT` (for example `http://localhost:4318`) sends spans for HTTP, routes and SQL to any OTLP collector; `OTEL_TRACES_EXPORTER=console` prints them; `OTEL_SERVICE_NAME` names the process.
 - `SENTRY_DSN` sends every 500 error, with stack and `requestId`, to Sentry.
-- `monitoring/alerts.yml`: server down, over 5% errors, p95 over 1 s. They show on Prometheus's Alerts page; Slack or email needs Alertmanager.
+- `monitoring/alerts.yml`: server down, over 5% errors, p95 over 1 s, messages waiting in a `.dead` queue (needs RabbitMQ's `rabbitmq_prometheus` plugin on port 15692: `rabbitmq-plugins enable rabbitmq_prometheus`; it is on in the Docker image and compose publishes the port). They show on Prometheus's Alerts page; Slack or email needs Alertmanager.
 
 ### Production settings
 | Setting | Meaning |
