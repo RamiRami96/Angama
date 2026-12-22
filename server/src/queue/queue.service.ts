@@ -44,7 +44,9 @@ export class QueueService implements OnApplicationShutdown {
         const retryDelay = Number(process.env.QUEUE_RETRY_DELAY_MS ?? 10_000);
 
         await channel.assertQueue(`${queue}.dead`, { durable: true });
-        await channel.assertQueue(`${queue}.retry`, { durable: true, messageTtl: retryDelay, deadLetterExchange: '', deadLetterRoutingKey: queue });
+        for (let attempt = 1; attempt < MAX_ATTEMPTS; attempt++) {
+            await channel.assertQueue(`${queue}.retry.${attempt}`, { durable: true, messageTtl: retryDelay * 3 ** (attempt - 1), deadLetterExchange: '', deadLetterRoutingKey: queue });
+        }
         await channel.assertQueue(queue, { durable: true, deadLetterExchange: '', deadLetterRoutingKey: `${queue}.dead` });
 
         await channel.consume(queue, async (message) => {
@@ -57,7 +59,7 @@ export class QueueService implements OnApplicationShutdown {
 
                 this.logger.error(`A job from "${queue}" failed (attempt ${attempt} of ${MAX_ATTEMPTS}): ${(error as Error).message}`);
 
-                channel.sendToQueue(attempt >= MAX_ATTEMPTS ? `${queue}.dead` : `${queue}.retry`, message.content, {
+                channel.sendToQueue(attempt >= MAX_ATTEMPTS ? `${queue}.dead` : `${queue}.retry.${attempt}`, message.content, {
                     persistent: true,
                     headers: { 'x-attempt': attempt + 1 },
                 });

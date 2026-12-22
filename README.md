@@ -107,11 +107,11 @@ A second process, the **worker** (`pnpm build`, then `pnpm start:prod` and `pnpm
 API, one transaction: user/token + a row in "Outbox"        (the API never talks to RabbitMQ)
 worker relay (every second): publish the rows, mark them published
 worker consumer: queue "mail" → skip ids in "ProcessedMessage" → MailService.deliver (SMTP)
-   it threw → "mail.retry" (10 s, back to "mail") → after 3 attempts "mail.dead"
+   it threw → "mail.retry.1" (10 s) or "mail.retry.2" (30 s), back to "mail" → after 3 attempts "mail.dead"
 ```
 
 - **Outbox:** no user without its mail row, and RabbitMQ down only delays mails.
-- **Retry:** 3 attempts, same delay (`QUEUE_RETRY_DELAY_MS`, default 10 s), then `mail.dead` to inspect.
+- **Retry:** 3 attempts with a growing delay (`QUEUE_RETRY_DELAY_MS`, default 10 s, then 30 s), then `mail.dead` to inspect.
 - **Idempotency:** finished message ids are saved, repeats skipped. A crash between sending and saving can still send one mail twice.
 - **Reconnect:** the worker reconnects every 3 s after a dropped connection.
 - **Scaling:** run more workers (`docker compose up --scale worker=3`).

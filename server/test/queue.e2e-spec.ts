@@ -26,7 +26,8 @@ describe('RabbitMQ queue (needs RabbitMQ on localhost:5672)', () => {
     const connection = await connect(url);
     const channel = await connection.createChannel();
     await channel.deleteQueue(queue);
-    await channel.deleteQueue(`${queue}.retry`);
+    await channel.deleteQueue(`${queue}.retry.1`);
+    await channel.deleteQueue(`${queue}.retry.2`);
     await channel.deleteQueue(`${queue}.dead`);
     await connection.close();
   });
@@ -67,6 +68,20 @@ describe('RabbitMQ queue (needs RabbitMQ on localhost:5672)', () => {
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(handler).toHaveBeenCalledTimes(2);
     expect(await deadMessages()).toEqual([]);
+  });
+
+  it('waits longer before each new attempt', async () => {
+    const times: number[] = [];
+    await service.consume(queue, async () => {
+      times.push(Date.now());
+      throw new Error('boom');
+    });
+
+    await service.publish(queue, { n: 1 });
+
+    await vi.waitFor(() => expect(times).toHaveLength(3), { timeout: 5000 });
+    expect(times[1] - times[0]).toBeGreaterThanOrEqual(190);
+    expect(times[2] - times[1]).toBeGreaterThanOrEqual(580);
   });
 
   it('moves a job to the dead queue after 3 attempts, and keeps going with the next job', async () => {
