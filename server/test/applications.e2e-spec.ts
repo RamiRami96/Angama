@@ -203,14 +203,12 @@ describe('Clubs and applications (e2e)', () => {
       expect((await getClub(host.token, club.id)).body.seatsTaken).toBe(0);
     });
 
-    // Two hosts' clicks arrive at the same moment. Without a lock, both requests
-    // read "0 seats taken" and both are approved.
     it('never approves more requests than there are seats, even when they arrive together', async () => {
       const host = await registerUser(app);
-      const club = await createClub(app, host.token, { seatsTotal: 1 });
+      const club = await createClub(app, host.token, { seatsTotal: 3 });
 
       const applicationIds: string[] = [];
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < 25; i++) {
         const guest = await registerUser(app);
         applicationIds.push((await apply(app, guest.token, club.id)).body.id);
       }
@@ -222,8 +220,22 @@ describe('Clubs and applications (e2e)', () => {
         SELECT CAST(COUNT(*) AS integer) AS count FROM "Application" WHERE "clubId" = ${club.id} AND status = 'approved'
       `;
 
-      expect(count).toBe(1);
-      expect(statuses).toEqual([200, ...Array(9).fill(409)]);
+      expect(count).toBe(3);
+      expect(statuses).toEqual([200, 200, 200, ...Array(22).fill(409)]);
+    });
+
+    it('reviews the same request only once when two answers arrive together', async () => {
+      const host = await registerUser(app);
+      const guest = await registerUser(app);
+      const club = await createClub(app, host.token);
+      const application = (await apply(app, guest.token, club.id)).body;
+
+      const responses = await Promise.all([
+        review(app, host.token, application.id, 'approved'),
+        review(app, host.token, application.id, 'declined'),
+      ]);
+
+      expect(responses.map((res) => res.status).sort()).toEqual([200, 409]);
     });
   });
 

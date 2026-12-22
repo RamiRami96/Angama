@@ -13,11 +13,12 @@ describe('ReviewRequestHandler', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    prisma.$transaction.mockImplementation(async (callback) => callback(prisma));
     handler = new ReviewRequestHandler(prisma as unknown as PrismaService, cache as unknown as CacheService);
   });
 
   describe('execute', () => {
-    const pending = { status: 'pending', userId: 'guest', hostId: 'host', title: 'Chess', isFull: false };
+    const pending = { status: 'pending', clubId: 'c1', hostId: 'host', title: 'Chess', seatsTotal: 2 };
 
     it('throws 404 when the request does not exist', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([]);
@@ -38,33 +39,36 @@ describe('ReviewRequestHandler', () => {
     });
 
     it('throws 409 when approving into a full club and does not update', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([{ ...pending, isFull: true }]);
+      prisma.$queryRaw.mockResolvedValueOnce([pending]).mockResolvedValueOnce([{ taken: 2 }]);
 
       await expect(handler.execute(new ReviewRequestCommand('a1', 'host', 'approved'))).rejects.toThrow('This club is full');
-      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
     });
 
     it('still allows declining when the club is full', async () => {
       const updated = { id: 'a1', status: 'declined' };
       prisma.$queryRaw
-        .mockResolvedValueOnce([{ ...pending, isFull: true }])
+        .mockResolvedValueOnce([pending])
         .mockResolvedValueOnce([updated]);
 
       await expect(handler.execute(new ReviewRequestCommand('a1', 'host', 'declined'))).resolves.toEqual(updated);
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
     });
 
     it('approves a pending request', async () => {
       const updated = { id: 'a1', status: 'approved' };
       prisma.$queryRaw
         .mockResolvedValueOnce([pending])
+        .mockResolvedValueOnce([{ taken: 1 }])
         .mockResolvedValueOnce([updated]);
 
       await expect(handler.execute(new ReviewRequestCommand('a1', 'host', 'approved'))).resolves.toEqual(updated);
-      expect(valuesOf(1)).toEqual(['approved', 'a1', 'request_approved', 'Chess']);
+      expect(valuesOf(1)).toEqual(['c1']);
+      expect(valuesOf(2)).toEqual(['approved', 'a1', 'request_approved', 'Chess']);
     });
 
     it('invalidates the club list after the request is reviewed', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([pending]).mockResolvedValueOnce([{ id: 'a1' }]);
+      prisma.$queryRaw.mockResolvedValueOnce([pending]).mockResolvedValueOnce([{ taken: 0 }]).mockResolvedValueOnce([{ id: 'a1' }]);
 
       await handler.execute(new ReviewRequestCommand('a1', 'host', 'approved'));
 
