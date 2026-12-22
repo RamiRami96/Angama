@@ -79,6 +79,7 @@ describe('API documentation (e2e)', () => {
   });
 
   it('keeps the strict content policy on the API but relaxes it on the docs page', async () => {
+    await resetDb(app);
     const { token } = await registerUser(app);
     await resetDb(app);
 

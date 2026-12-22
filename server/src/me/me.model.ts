@@ -18,6 +18,14 @@ export type ApplicationRow = ClubRow & {
     message: string;
 }
 
+export type NotificationRow = {
+    id: string;
+    type: string;
+    data: { requestId: string; clubId: string; clubTitle: string };
+    read: boolean;
+    createdAt: Date;
+}
+
 export type AvatarFile = {
     buffer: Buffer;
     mimetype: string;

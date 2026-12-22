@@ -1,11 +1,11 @@
-import { Body, Controller, Get, Patch, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
-import { ApiBadRequestResponse, ApiBearerAuth, ApiBody, ApiConflictResponse, ApiConsumes, ApiOkResponse, ApiOperation, ApiQuery, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import { Body, Controller, Get, HttpCode, HttpStatus, Patch, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { ApiBadRequestResponse, ApiBearerAuth, ApiBody, ApiConflictResponse, ApiConsumes, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { MeService } from './me.service.js';
 import { UpdateMeDto } from './dto/update-me.dto.js';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AvatarFile } from './me.model.js';
-import { GoingPageResponse, MeResponse, MyApplicationResponse } from './dto/me.response.js';
+import { GoingPageResponse, MeResponse, MyApplicationResponse, NotificationsResponse } from './dto/me.response.js';
 import { ErrorResponse } from '../common/error.response.js';
 
 @ApiTags('Me')
@@ -45,6 +45,21 @@ export class MeController {
     @ApiOkResponse({ type: GoingPageResponse })
     findGoing(@Query('page') page: string | undefined, @Req() req: { userId: string}) {
         return this.meService.findGoing(req.userId, page)
+    }
+
+    @Get('notifications')
+    @ApiOperation({ summary: 'List your notifications', description: 'Hosts get one for every new request, guests get one when a request is approved or declined.' })
+    @ApiOkResponse({ type: NotificationsResponse })
+    findNotifications(@Req() req: { userId: string }) {
+        return this.meService.findNotifications(req.userId)
+    }
+
+    @Post('notifications/read')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    @ApiOperation({ summary: 'Mark all your notifications as read' })
+    @ApiNoContentResponse()
+    readNotifications(@Req() req: { userId: string }) {
+        return this.meService.readNotifications(req.userId)
     }
 
     @Post('avatar')

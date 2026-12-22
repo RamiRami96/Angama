@@ -20,6 +20,19 @@ export class MyApplicationResponse {
     @ApiProperty({ type: ClubResponse }) club: ClubResponse;
 }
 
+export class NotificationResponse {
+    @ApiProperty() id: string;
+    @ApiProperty({ enum: ['request_received', 'request_approved', 'request_declined'] }) type: string;
+    @ApiProperty({ example: { requestId: '3f2c', clubId: '9a1b', clubTitle: 'English Speaking Club' } }) data: { requestId: string; clubId: string; clubTitle: string };
+    @ApiProperty() read: boolean;
+    @ApiProperty() createdAt: Date;
+}
+
+export class NotificationsResponse {
+    @ApiProperty({ type: [NotificationResponse], description: 'The latest 50, newest first' }) items: NotificationResponse[];
+    @ApiProperty({ description: 'How many notifications are still unread, in total' }) unread: number;
+}
+
 export class GoingPageResponse {
     @ApiProperty({ type: [ClubResponse] }) items: ClubResponse[];
     @ApiProperty({ type: Number, nullable: true, description: 'Number of the next page, or null on the last page' }) nextPage: number | null;

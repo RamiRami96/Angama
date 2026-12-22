@@ -17,7 +17,7 @@ describe('ReviewRequestHandler', () => {
   });
 
   describe('execute', () => {
-    const pending = { status: 'pending', hostId: 'host', isFull: false };
+    const pending = { status: 'pending', userId: 'guest', hostId: 'host', title: 'Chess', isFull: false };
 
     it('throws 404 when the request does not exist', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([]);
@@ -60,7 +60,7 @@ describe('ReviewRequestHandler', () => {
         .mockResolvedValueOnce([updated]);
 
       await expect(handler.execute(new ReviewRequestCommand('a1', 'host', 'approved'))).resolves.toEqual(updated);
-      expect(valuesOf(1)).toEqual(['approved', 'a1']);
+      expect(valuesOf(1)).toEqual(['approved', 'a1', 'request_approved', 'Chess']);
     });
 
     it('invalidates the club list after the request is reviewed', async () => {

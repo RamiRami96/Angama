@@ -15,8 +15,8 @@ export class ApplyToClubHandler implements ICommandHandler<ApplyToClubCommand> {
     ) {}
 
     async execute({ clubId, userId, message }: ApplyToClubCommand): Promise<Application> {
-        const clubs = await this.prisma.$queryRaw<{ hostId: string, isFull: boolean }[]>`
-            SELECT c."hostId",
+        const clubs = await this.prisma.$queryRaw<{ hostId: string, title: string, isFull: boolean }[]>`
+            SELECT c."hostId", c.title,
                    c."seatsTotal" <= (
                     SELECT COUNT(*) FROM "Application" a
                     WHERE a."clubId" = c.id AND a.status = 'approved'
@@ -32,10 +32,19 @@ export class ApplyToClubHandler implements ICommandHandler<ApplyToClubCommand> {
         if (club.isFull) throw new ConflictException('This club is full');
 
         const rows = await this.prisma.$queryRaw<Application[]>`
-            INSERT INTO "Application" (id, "userId", "clubId", message)
-            VALUES (gen_random_uuid(), ${userId}, ${clubId}, ${message})
-            ON CONFLICT ("userId", "clubId") DO NOTHING
-            RETURNING *
+            WITH created AS (
+                INSERT INTO "Application" (id, "userId", "clubId", message)
+                VALUES (gen_random_uuid(), ${userId}, ${clubId}, ${message})
+                ON CONFLICT ("userId", "clubId") DO NOTHING
+                RETURNING *
+            ),
+            notified AS (
+                INSERT INTO "Notification" (id, "userId", type, data)
+                SELECT gen_random_uuid(), ${club.hostId}::text, 'request_received',
+                       jsonb_build_object('requestId', id, 'clubId', "clubId", 'clubTitle', ${club.title}::text)
+                FROM created
+            )
+            SELECT * FROM created
         `
 
         const row = rows[0];

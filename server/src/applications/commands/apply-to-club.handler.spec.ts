@@ -44,7 +44,7 @@ describe('ApplyToClubHandler', () => {
 
     it('throws 409 when the user already applied', async () => {
       prisma.$queryRaw
-        .mockResolvedValueOnce([{ hostId: 'host', isFull: false }])
+        .mockResolvedValueOnce([{ hostId: 'host', title: 'Chess', isFull: false }])
         .mockResolvedValueOnce([]);
 
       await expect(handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'))).rejects.toThrow('You already applied');
@@ -53,15 +53,15 @@ describe('ApplyToClubHandler', () => {
     it('returns the created application', async () => {
       const application = { id: 'a1', userId: 'u1', clubId: 'c1', message: 'hi', status: 'pending' };
       prisma.$queryRaw
-        .mockResolvedValueOnce([{ hostId: 'host', isFull: false }])
+        .mockResolvedValueOnce([{ hostId: 'host', title: 'Chess', isFull: false }])
         .mockResolvedValueOnce([application]);
 
       await expect(handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'))).resolves.toEqual(application);
-      expect(valuesOf(1)).toEqual(['u1', 'c1', 'hi']);
+      expect(valuesOf(1)).toEqual(['u1', 'c1', 'hi', 'host', 'Chess']);
     });
 
     it('invalidates the club list after the application is created', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'host', isFull: false }]).mockResolvedValueOnce([{ id: 'a1' }]);
+      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'host', title: 'Chess', isFull: false }]).mockResolvedValueOnce([{ id: 'a1' }]);
 
       await handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'));
 
@@ -70,7 +70,7 @@ describe('ApplyToClubHandler', () => {
 
     it('tells the host about the new application', async () => {
       const application = { id: 'a1', userId: 'u1', clubId: 'c1', message: 'hi' };
-      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'host', isFull: false }]).mockResolvedValueOnce([application]);
+      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'host', title: 'Chess', isFull: false }]).mockResolvedValueOnce([application]);
 
       await handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'));
 
@@ -78,7 +78,7 @@ describe('ApplyToClubHandler', () => {
     });
 
     it('publishes nothing when the command is refused', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'host', isFull: false }]).mockResolvedValueOnce([]);
+      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'host', title: 'Chess', isFull: false }]).mockResolvedValueOnce([]);
 
       await expect(handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'))).rejects.toThrow();
 
