@@ -5,6 +5,7 @@ import type { Application } from '../generated/prisma/client.js';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { ApplicationsController } from './applications.controller.js';
 import { RequestsStream } from './requests.stream.js';
+import type { CacheService } from '../cache/cache.service.js';
 import { ApplyToClubCommand } from './commands/apply-to-club.command.js';
 import { LeaveClubCommand } from './commands/leave-club.command.js';
 import { ReviewRequestCommand } from './commands/review-request.command.js';
@@ -18,9 +19,15 @@ describe('ApplicationsController', () => {
   let stream: RequestsStream;
   let controller: ApplicationsController;
 
-  beforeEach(() => {
+  const cache = { subscribe: vi.fn(), publish: vi.fn() };
+
+  beforeEach(async () => {
     vi.resetAllMocks();
-    stream = new RequestsStream();
+    let deliver: (message: string) => void = () => undefined;
+    cache.subscribe.mockImplementation(async (_channel: string, handler: typeof deliver) => { deliver = handler; });
+    cache.publish.mockImplementation(async (_channel: string, message: string) => deliver(message));
+    stream = new RequestsStream(cache as unknown as CacheService);
+    stream.onModuleInit();
     controller = new ApplicationsController(commandBus as unknown as CommandBus, queryBus as unknown as QueryBus, stream);
   });
 

@@ -1,5 +1,8 @@
 import { HttpStatus, INestApplication } from '@nestjs/common';
 import type { AddressInfo } from 'node:net';
+import { RequestsStream } from '../src/applications/requests.stream.js';
+import type { Application } from '../src/generated/prisma/client.js';
+import { CacheService } from '../src/cache/cache.service.js';
 import { apply, authHeader, closeTestApp, createClub, createTestApp, registerUser, resetDb } from './helpers.js';
 
 describe('Live requests for the host (e2e)', () => {
@@ -112,5 +115,31 @@ describe('Live requests for the host (e2e)', () => {
     await apply(app, guest.token, club.id, 'Again').expect(HttpStatus.CONFLICT);
 
     expect(await stream.waitFor('Again', 300)).not.toContain('Again');
+  });
+
+  it('reaches a host connected to another server, once per connection', async () => {
+    const cacheA = new CacheService();
+    const cacheB = new CacheService();
+    const serverA = new RequestsStream(cacheA);
+    const serverB = new RequestsStream(cacheB);
+    serverA.onModuleInit();
+    serverB.onModuleInit();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const onA: unknown[] = [];
+    const onB: unknown[] = [];
+    serverA.forHost('host').subscribe((event) => onA.push(event));
+    serverB.forHost('host').subscribe((event) => onB.push(event));
+
+    serverA.emit('host', { id: 'a1' } as Application);
+
+    await vi.waitFor(() => expect(onB).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(onA).toHaveLength(1);
+    expect(onB).toHaveLength(1);
+
+    serverA.onModuleDestroy();
+    serverB.onModuleDestroy();
+    cacheA.onApplicationShutdown();
+    cacheB.onApplicationShutdown();
   });
 });

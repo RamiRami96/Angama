@@ -59,7 +59,7 @@ Open http://localhost:3000/docs and press **Authorize** with the `token` from lo
 `GET /v1/clubs` is cached in Redis for 30 s per user and filter set (`REDIS_URL`, default `redis://localhost:6379`). Every club, application or organizer-name change raises `clubs:version`, which is part of every key. Redis down = answers come from the database. Code that changes the list must call `cache.invalidate(CLUBS_CACHE)`.
 
 ### Live requests for the host
-`GET /v1/requests/stream` is a Server-Sent Events stream (Bearer header needed). A new application to your club sends `event: request` with the application as JSON; reload `GET /v1/clubs/:id/requests` for details. Try it with `curl -N -H "Authorization: Bearer <token>" http://localhost:3000/v1/requests/stream`. Events live in server memory, so use one instance (or Redis pub/sub). The app does not use it, see Notifications.
+`GET /v1/requests/stream` is a Server-Sent Events stream (Bearer header needed). A new application to your club sends `event: request` with the application as JSON; reload `GET /v1/clubs/:id/requests` for details. Try it with `curl -N -H "Authorization: Bearer <token>" http://localhost:3000/v1/requests/stream`. Events go through Redis pub/sub (channel `requests`), so a host gets them from any server instance; if Redis is down, only the host connected to the same instance gets them. The app does not use it, see Notifications.
 
 ### Email verification and password reset
 | Route | What it does |
