@@ -21,6 +21,13 @@ describe('Refresh tokens (e2e)', () => {
     expect((await login(email).expect(HttpStatus.OK)).body.refreshToken).toEqual(expect.any(String));
   });
 
+  it('makes the access token last 15 minutes unless JWT_ACCESS_TTL says otherwise', async () => {
+    const { token } = await registerUser(app);
+    const { exp, iat } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+
+    expect(exp - iat).toBe(15 * 60);
+  });
+
   it('swaps a refresh token for a new pair, and the new access token works', async () => {
     const { refreshToken, id } = await registerUser(app);
 

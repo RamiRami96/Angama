@@ -151,7 +151,7 @@ describe('Account flows (e2e)', () => {
   });
 
   describe('account deletion', () => {
-    const remove = (token: string) => request(app.getHttpServer()).delete('/v1/me').set(authHeader(token));
+    const remove = (token: string, password = 'password123') => request(app.getHttpServer()).delete('/v1/me').set(authHeader(token)).send({ password });
 
     it('removes the user with the club, the requests and the photo, and ends every session', async () => {
       const host = await registerUser(app);
@@ -169,6 +169,15 @@ describe('Account flows (e2e)', () => {
       await login(host.email).expect(HttpStatus.UNAUTHORIZED);
       await request(app.getHttpServer()).get(`/v1/clubs/${club.id}`).set(authHeader(guest.token)).expect(HttpStatus.NOT_FOUND);
       expect((await request(app.getHttpServer()).get('/v1/me/applications').set(authHeader(guest.token))).body).toEqual([]);
+    });
+
+    it('keeps the account when the password is wrong or missing', async () => {
+      const user = await registerUser(app);
+
+      await remove(user.token, 'not-my-password').expect(HttpStatus.FORBIDDEN);
+      await request(app.getHttpServer()).delete('/v1/me').set(authHeader(user.token)).expect(HttpStatus.BAD_REQUEST);
+
+      await me(user.token).expect(HttpStatus.OK);
     });
 
     it('needs a login', async () => {

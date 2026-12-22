@@ -1,8 +1,9 @@
-import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApplicationRow, AvatarFile, MeRow, NotificationRow } from './me.model.js';
 import { UpdateMeDto } from './dto/update-me.dto.js';
 import { ClubRow } from '../clubs/clubs.model.js';
+import bcrypt from 'bcryptjs';
 import { randomUUID } from 'crypto';
 import { CacheService, CLUBS_CACHE } from '../cache/cache.service.js';
 import { StorageService } from '../storage/storage.service.js';
@@ -77,7 +78,15 @@ export class MeService {
         return this.findMe(userId)
     }
 
-    async remove(userId: string): Promise<void> {
+    async remove(userId: string, password: string): Promise<void> {
+        const users = await this.prisma.$queryRaw<{ passwordHash: string }[]>`SELECT "passwordHash" FROM "User" WHERE id = ${userId}`;
+
+        if (!users[0]) throw new UnauthorizedException('Log in first');
+
+        const passwordMatches = await bcrypt.compare(password, users[0].passwordHash);
+
+        if (!passwordMatches) throw new ForbiddenException('Wrong password');
+
         const deleted = await this.prisma.$queryRaw<{ avatarUrl: string | null }[]>`
             DELETE FROM "User" WHERE id = ${userId} RETURNING "avatarUrl"
         `

@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useMe } from '@/entities/user';
 import { EditProfileForm, useEditProfileForm } from '@/features/edit-profile';
 import { LogOutButton } from '@/features/log-out';
@@ -7,6 +8,7 @@ import type { User } from '@/entities/user';
 
 function EditProfileScreen({ user }: { user: User }) {
   const form = useEditProfileForm(user);
+  const router = useRouter();
   return (
     <Screen
       contentClassName="gap-5"
@@ -20,6 +22,7 @@ function EditProfileScreen({ user }: { user: User }) {
       <UploadAvatar user={user} />
       <EditProfileForm control={form.control} errors={form.errors} />
       <LogOutButton />
+      <Button label="Delete account" variant="glass" onPress={() => router.push('/delete-account')} />
     </Screen>
   );
 }

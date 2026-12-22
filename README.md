@@ -50,7 +50,7 @@ Run commands in `server/` (pnpm). Needs PostgreSQL, and Redis for the cache. Set
 ### Security
 - `helmet` headers on every response.
 - Rate limit: 100 requests a minute per IP, 5 a minute on login, register and the password routes. Over the limit: `429` with `Retry-After`. Counters are in memory.
-- `register` and `login` return `token` (short-lived) and `refreshToken` (30 days, one use). `POST /auth/refresh` gives a new pair; reusing an old refresh token closes all sessions of that user. `POST /auth/logout` ends one session. Only a SHA-256 hash is stored.
+- `register` and `login` return `token` (15 minutes, change with `JWT_ACCESS_TTL`) and `refreshToken` (30 days, one use). `POST /auth/refresh` gives a new pair; reusing an old refresh token closes all sessions of that user. `POST /auth/logout` ends one session. Only a SHA-256 hash is stored.
 
 ### API docs and versions
 Open http://localhost:3000/docs and press **Authorize** with the `token` from login (JSON at `/docs/json`). Every route is under `/v1`; for a breaking change add `@Version('2')` and keep `/v1`. New routes need `@ApiOperation({ summary })`, `@ApiProperty` on DTOs and their responses; a test fails otherwise.
@@ -72,7 +72,7 @@ Open http://localhost:3000/docs and press **Authorize** with the `token` from lo
 Register mails the first token; `GET /v1/me` returns `emailVerified` (changing the email resets it). Nothing is blocked for unverified users. **Mail:** set `SMTP_URL` (for example `smtp://user:pass@smtp.example.com:587`, `smtps://...` for TLS) and optionally `MAIL_FROM` (default `Angama <no-reply@angama.local>`) to send real mail with nodemailer. Without `SMTP_URL` the mail is only written to the server log, so copy the token from there. If sending fails and RabbitMQ is off, the request still succeeds and the error is logged; with RabbitMQ the job is retried.
 
 ### Delete account
-`DELETE /v1/me` (no body) removes the user and, through `ON DELETE CASCADE`, their club with its requests, their own requests, notifications, push tokens and refresh tokens, then the photo in storage. It cannot be undone. There is no password check, so anyone holding a valid access token can do it. Mails already waiting in the outbox are still sent, and then removed after 7 days.
+`DELETE /v1/me` with `{ "password": "..." }` removes the user and, through `ON DELETE CASCADE`, their club with its requests, their own requests, notifications, push tokens and refresh tokens, then the photo in storage. It cannot be undone. A wrong password gives `403` (not `401`, which the app treats as "signed out"). In the app: Edit profile → Delete account. Mails already waiting in the outbox are still sent, and then removed after 7 days.
 
 ### Health and avatars
 `GET /health` (no token, no `/v1`, no rate limit) answers `200` while PostgreSQL answers `SELECT 1`. Use it for the load balancer and Docker. Redis is not checked.

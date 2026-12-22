@@ -64,9 +64,9 @@ describe('MeController', () => {
   });
 
   it('remove deletes the current user', async () => {
-    await controller.remove(req);
+    await controller.remove({ password: 'password123' }, req);
 
-    expect(service.remove).toHaveBeenCalledWith('u1');
+    expect(service.remove).toHaveBeenCalledWith('u1', 'password123');
   });
 
   it('registerPushToken saves the token for the current user', async () => {

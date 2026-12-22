@@ -1,9 +1,10 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
-import { ApiBadRequestResponse, ApiBearerAuth, ApiBody, ApiConflictResponse, ApiConsumes, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import { ApiBadRequestResponse, ApiBearerAuth, ApiBody, ApiConflictResponse, ApiConsumes, ApiForbiddenResponse, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { MeService } from './me.service.js';
 import { PushService } from '../push/push.service.js';
 import { RegisterPushTokenDto } from './dto/register-push-token.dto.js';
+import { DeleteAccountDto } from './dto/delete-account.dto.js';
 import { UpdateMeDto } from './dto/update-me.dto.js';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AvatarFile } from './me.model.js';
@@ -30,10 +31,11 @@ export class MeController {
 
     @Delete()
     @HttpCode(HttpStatus.NO_CONTENT)
-    @ApiOperation({ summary: 'Delete your account', description: 'Removes you and everything of yours: your club with its requests, your own requests, notifications, phones and photo. It cannot be undone.' })
+    @ApiOperation({ summary: 'Delete your account', description: 'Needs your password. Removes you and everything of yours: your club with its requests, your own requests, notifications, phones and photo. It cannot be undone.' })
     @ApiNoContentResponse()
-    remove(@Req() req: { userId: string }) {
-        return this.meService.remove(req.userId)
+    @ApiForbiddenResponse({ description: 'Wrong password', type: ErrorResponse })
+    remove(@Body() dto: DeleteAccountDto, @Req() req: { userId: string }) {
+        return this.meService.remove(req.userId, dto.password)
     }
 
     @Patch()

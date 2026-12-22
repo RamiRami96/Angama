@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import bcrypt from 'bcryptjs';
 import { MeService } from './me.service.js';
 import type { CacheService } from '../cache/cache.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -158,31 +159,41 @@ describe('MeService', () => {
   });
 
   describe('remove', () => {
+    const hash = bcrypt.hashSync('password123', 4);
+
     it('deletes the user, refreshes the club list and deletes the photo', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([{ avatarUrl: 'https://files.test/avatars/me.png' }]);
+      prisma.$queryRaw.mockResolvedValueOnce([{ passwordHash: hash }]).mockResolvedValueOnce([{ avatarUrl: 'https://files.test/avatars/me.png' }]);
       storage.remove.mockResolvedValue(undefined);
 
-      await service.remove('u1');
+      await service.remove('u1', 'password123');
 
-      expect(valuesOf(0)).toEqual(['u1']);
+      expect(valuesOf(1)).toEqual(['u1']);
       expect(cache.invalidate).toHaveBeenCalled();
       expect(storage.remove).toHaveBeenCalledWith('https://files.test/avatars/me.png');
     });
 
     it('skips the storage when there is no photo, and still succeeds when it cannot be deleted', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([{ avatarUrl: null }]);
-      await service.remove('u1');
+      prisma.$queryRaw.mockResolvedValueOnce([{ passwordHash: hash }]).mockResolvedValueOnce([{ avatarUrl: null }]);
+      await service.remove('u1', 'password123');
       expect(storage.remove).not.toHaveBeenCalled();
 
-      prisma.$queryRaw.mockResolvedValueOnce([{ avatarUrl: 'https://files.test/avatars/me.png' }]);
+      prisma.$queryRaw.mockReset().mockResolvedValueOnce([{ passwordHash: hash }]).mockResolvedValueOnce([{ avatarUrl: 'https://files.test/avatars/me.png' }]);
       storage.remove.mockRejectedValueOnce(new Error('S3 is down'));
-      await expect(service.remove('u1')).resolves.toBeUndefined();
+      await expect(service.remove('u1', 'password123')).resolves.toBeUndefined();
+    });
+
+    it('throws 403 and deletes nothing for a wrong password', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ passwordHash: hash }]);
+
+      await expect(service.remove('u1', 'wrong-password')).rejects.toThrow(ForbiddenException);
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(cache.invalidate).not.toHaveBeenCalled();
     });
 
     it('throws 401 when the user does not exist', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([]);
 
-      await expect(service.remove('u1')).rejects.toThrow(UnauthorizedException);
+      await expect(service.remove('u1', 'password123')).rejects.toThrow(UnauthorizedException);
       expect(cache.invalidate).not.toHaveBeenCalled();
     });
   });
