@@ -1,58 +1,33 @@
 import { Logger } from '@nestjs/common';
-import type { QueueService } from '../queue/queue.service.js';
+import type { OutboxService } from '../outbox/outbox.service.js';
 import { MAIL_QUEUE, MailService } from './mail.service.js';
 
 describe('MailService', () => {
-  const queue = { enabled: false, publish: vi.fn(), consume: vi.fn() };
+  const outbox = { add: vi.fn() };
   let log: ReturnType<typeof vi.spyOn>;
-  let error: ReturnType<typeof vi.spyOn>;
   let service: MailService;
 
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.unstubAllEnvs();
     log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
-    error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-    queue.publish.mockResolvedValue(undefined);
-    queue.enabled = false;
-    service = new MailService(queue as unknown as QueueService);
+    service = new MailService(outbox as unknown as OutboxService);
   });
 
-  describe('without RabbitMQ', () => {
-    it('sends the mail right away', async () => {
-      await service.send('a@x.io', 'Hi', 'Text');
+  it('sends the mail right away without RabbitMQ', async () => {
+    await service.send('a@x.io', 'Hi', 'Text');
 
-      expect(log).toHaveBeenCalledWith(expect.stringContaining('Mail to a@x.io: Hi'));
-      expect(queue.publish).not.toHaveBeenCalled();
-    });
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('Mail to a@x.io: Hi'));
+    expect(outbox.add).not.toHaveBeenCalled();
   });
 
-  describe('with RabbitMQ', () => {
-    beforeEach(() => {
-      queue.enabled = true;
-    });
+  it('writes the mail to the outbox in the given transaction with RabbitMQ', async () => {
+    vi.stubEnv('RABBITMQ_URL', 'amqp://localhost');
+    const tx = {} as never;
 
-    it('puts the mail in the queue instead of sending it', async () => {
-      await service.send('a@x.io', 'Hi', 'Text');
+    await service.send('a@x.io', 'Hi', 'Text', tx);
 
-      expect(queue.publish).toHaveBeenCalledWith(MAIL_QUEUE, { to: 'a@x.io', subject: 'Hi', text: 'Text' });
-      expect(log).not.toHaveBeenCalled();
-    });
-
-    it('does not fail the caller when the queue is unreachable, it logs the error', async () => {
-      queue.publish.mockRejectedValueOnce(new Error('RabbitMQ is not connected'));
-
-      await expect(service.send('a@x.io', 'Hi', 'Text')).resolves.toBeUndefined();
-      expect(error).toHaveBeenCalledWith(expect.stringContaining('a@x.io'));
-    });
-
-    it('starts a consumer that sends the queued mail', async () => {
-      await service.onModuleInit();
-
-      const [queueName, handler] = queue.consume.mock.calls[0];
-      await handler({ to: 'b@x.io', subject: 'Yo', text: 'Body' });
-
-      expect(queueName).toBe(MAIL_QUEUE);
-      expect(log).toHaveBeenCalledWith(expect.stringContaining('Mail to b@x.io: Yo'));
-    });
+    expect(outbox.add).toHaveBeenCalledWith(MAIL_QUEUE, { to: 'a@x.io', subject: 'Hi', text: 'Text' }, tx);
+    expect(log).not.toHaveBeenCalled();
   });
 });

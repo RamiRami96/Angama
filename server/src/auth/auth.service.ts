@@ -11,6 +11,7 @@ import type { ForgotPasswordDto } from './dto/forgot-password.dto.js';
 import type { ResetPasswordDto } from './dto/reset-password.dto.js';
 import type { TokenDto } from './dto/token.dto.js';
 import { MailService } from '../mail/mail.service.js';
+import type { Db } from '../outbox/outbox.service.js';
 
 type UserRow = User & {
     interests: string[];
@@ -52,11 +53,10 @@ export class AuthService {
                 WHERE name = ANY(${interests})
             `
 
+            await this.sendVerificationEmail(row.id, row.email, tx);
+
             return row
         })
-
-
-        await this.sendVerificationEmail(user.id, user.email);
 
         const tokens = await this.issueTokens(user.id);
 
@@ -147,7 +147,7 @@ export class AuthService {
 
         if (!user) throw new UnauthorizedException('Log in first');
 
-        await this.sendVerificationEmail(userId, user.email);
+        await this.prisma.$transaction((tx) => this.sendVerificationEmail(userId, user.email, tx));
     }
 
     async verifyEmail({ token }: TokenDto): Promise<void> {
@@ -179,9 +179,11 @@ export class AuthService {
 
         if (!user) return;
 
-        const token = await this.createEmailToken(user.id, 'reset_password', RESET_PASSWORD_TTL_MS);
+        await this.prisma.$transaction(async (tx) => {
+            const token = await this.createEmailToken(user.id, 'reset_password', RESET_PASSWORD_TTL_MS, tx);
 
-        await this.mail.send(email.toLowerCase(), 'Reset your Angama password', `Your password reset token: ${token}`);
+            await this.mail.send(email.toLowerCase(), 'Reset your Angama password', `Your password reset token: ${token}`, tx);
+        });
     }
 
     async resetPassword({ token, password }: ResetPasswordDto): Promise<void> {
@@ -214,16 +216,16 @@ export class AuthService {
         if (!rows[0]) throw new BadRequestException('This link is invalid or has expired');
     }
 
-    private async sendVerificationEmail(userId: string, email: string) {
-        const token = await this.createEmailToken(userId, 'verify_email', VERIFY_EMAIL_TTL_MS);
+    private async sendVerificationEmail(userId: string, email: string, db: Db) {
+        const token = await this.createEmailToken(userId, 'verify_email', VERIFY_EMAIL_TTL_MS, db);
 
-        await this.mail.send(email, 'Confirm your Angama email', `Your email confirmation token: ${token}`);
+        await this.mail.send(email, 'Confirm your Angama email', `Your email confirmation token: ${token}`, db);
     }
 
-    private async createEmailToken(userId: string, type: 'verify_email' | 'reset_password', ttlMs: number) {
+    private async createEmailToken(userId: string, type: 'verify_email' | 'reset_password', ttlMs: number, db: Db) {
         const token = randomBytes(32).toString('base64url');
 
-        await this.prisma.$executeRaw`
+        await db.$executeRaw`
             INSERT INTO "EmailToken" (id, "userId", type, "tokenHash", "expiresAt")
             VALUES (gen_random_uuid(), ${userId}, ${type}::"EmailTokenType", ${hashToken(token)}, ${new Date(Date.now() + ttlMs)})
         `

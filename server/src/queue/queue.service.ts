@@ -1,11 +1,19 @@
 import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
-import { Channel, ChannelModel, connect } from 'amqplib';
+import { ChannelModel, ConfirmChannel, connect } from 'amqplib';
+
+const MAX_ATTEMPTS = 3;
+const RECONNECT_MS = 3000;
+
+type Handler = (message: any) => Promise<void>;
 
 @Injectable()
 export class QueueService implements OnApplicationShutdown {
     private readonly logger = new Logger(QueueService.name);
-    private connection?: Promise<ChannelModel>;
-    private channel?: Promise<Channel>;
+    private readonly consumers = new Map<string, Handler>();
+    private connection?: ChannelModel;
+    private channel?: Promise<ConfirmChannel>;
+    private reconnectTimer?: NodeJS.Timeout;
+    private closing = false;
 
     get enabled() {
         return Boolean(process.env.RABBITMQ_URL);
@@ -15,12 +23,28 @@ export class QueueService implements OnApplicationShutdown {
         const channel = await this.getChannel();
 
         channel.sendToQueue(queue, Buffer.from(JSON.stringify(message)), { persistent: true });
+        await channel.waitForConfirms();
     }
 
-    async consume(queue: string, handler: (message: any) => Promise<void>) {
+    async consume(queue: string, handler: Handler) {
+        this.consumers.set(queue, handler);
+
+        await this.startConsumer(queue, handler);
+    }
+
+    async onApplicationShutdown() {
+        this.closing = true;
+        clearTimeout(this.reconnectTimer);
+
+        await this.connection?.close().catch(() => undefined);
+    }
+
+    private async startConsumer(queue: string, handler: Handler) {
         const channel = await this.getChannel();
+        const retryDelay = Number(process.env.QUEUE_RETRY_DELAY_MS ?? 10_000);
 
         await channel.assertQueue(`${queue}.dead`, { durable: true });
+        await channel.assertQueue(`${queue}.retry`, { durable: true, messageTtl: retryDelay, deadLetterExchange: '', deadLetterRoutingKey: queue });
         await channel.assertQueue(queue, { durable: true, deadLetterExchange: '', deadLetterRoutingKey: `${queue}.dead` });
 
         await channel.consume(queue, async (message) => {
@@ -28,24 +52,67 @@ export class QueueService implements OnApplicationShutdown {
 
             try {
                 await handler(JSON.parse(message.content.toString()));
-                channel.ack(message);
             } catch (error) {
-                this.logger.error(`A job from "${queue}" failed: ${(error as Error).message}`);
-                channel.nack(message, false, false);
-            }
-        });
-    }
+                const attempt = Number(message.properties.headers?.['x-attempt'] ?? 1);
 
-    async onApplicationShutdown() {
-        await this.connection?.then((connection) => connection.close(), () => undefined);
+                this.logger.error(`A job from "${queue}" failed (attempt ${attempt} of ${MAX_ATTEMPTS}): ${(error as Error).message}`);
+
+                channel.sendToQueue(attempt >= MAX_ATTEMPTS ? `${queue}.dead` : `${queue}.retry`, message.content, {
+                    persistent: true,
+                    headers: { 'x-attempt': attempt + 1 },
+                });
+            }
+
+            channel.ack(message);
+        });
     }
 
     private getChannel() {
-        this.connection ??= connect(process.env.RABBITMQ_URL as string).then((connection) => {
-            connection.on('error', (error) => this.logger.error(`RabbitMQ: ${error.message}`));
-            return connection;
-        });
+        return this.channel ??= this.open();
+    }
 
-        return this.channel ??= this.connection.then((connection) => connection.createChannel());
+    private async open() {
+        try {
+            const connection = await connect(process.env.RABBITMQ_URL as string);
+            const channel = await connection.createConfirmChannel();
+
+            connection.on('error', (error) => this.logger.error(`RabbitMQ: ${error.message}`));
+            channel.on('error', (error) => this.logger.error(`RabbitMQ channel: ${error.message}`));
+            connection.on('close', () => this.lost(connection));
+
+            this.connection = connection;
+
+            return channel;
+        } catch (error) {
+            this.channel = undefined;
+
+            throw error;
+        }
+    }
+
+    private lost(connection: ChannelModel) {
+        if (connection !== this.connection) return;
+
+        this.connection = undefined;
+        this.channel = undefined;
+
+        if (!this.closing && this.consumers.size) this.reconnect();
+    }
+
+    private reconnect() {
+        if (this.reconnectTimer) return;
+
+        this.logger.warn('RabbitMQ connection lost, reconnecting');
+
+        this.reconnectTimer = setTimeout(async () => {
+            this.reconnectTimer = undefined;
+
+            try {
+                for (const [queue, handler] of this.consumers) await this.startConsumer(queue, handler);
+            } catch (error) {
+                this.logger.error(`RabbitMQ reconnect failed: ${(error as Error).message}`);
+                this.reconnect();
+            }
+        }, RECONNECT_MS);
     }
 }

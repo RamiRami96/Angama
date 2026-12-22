@@ -57,6 +57,20 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+
+  worker:
+    build: .
+    command: ['node', '--import', './dist/instrument.js', 'dist/worker']
+    healthcheck:
+      disable: true
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://angama:angama@db:5432/angama
+      RABBITMQ_URL: amqp://angama:angama@rabbitmq:5672
+      OTEL_SERVICE_NAME: angama-worker
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
 

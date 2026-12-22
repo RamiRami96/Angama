@@ -4,7 +4,7 @@ import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { MailService } from '../mail/mail.service.js';
-import { QueueService } from '../queue/queue.service.js';
+import { OutboxService } from '../outbox/outbox.service.js';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 
 @Module({
@@ -21,6 +21,6 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
     })
   ],
   controllers: [AuthController],
-  providers: [AuthService, MailService, QueueService]
+  providers: [AuthService, MailService, OutboxService]
 })
 export class AuthModule {}

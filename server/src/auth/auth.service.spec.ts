@@ -107,7 +107,7 @@ describe('AuthService', () => {
 
       await service.resendVerification('u1');
 
-      expect(mail.send).toHaveBeenCalledWith('m@x.io', expect.any(String), expect.stringContaining('token: '));
+      expect(mail.send).toHaveBeenCalledWith('m@x.io', expect.any(String), expect.stringContaining('token: '), prisma);
     });
   });
 
@@ -124,7 +124,7 @@ describe('AuthService', () => {
 
       await service.forgotPassword({ email: 'M@x.io' });
 
-      expect(mail.send).toHaveBeenCalledWith('m@x.io', expect.any(String), expect.stringContaining('token: '));
+      expect(mail.send).toHaveBeenCalledWith('m@x.io', expect.any(String), expect.stringContaining('token: '), prisma);
     });
   });
 
