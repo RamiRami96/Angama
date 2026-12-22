@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { CacheService } from '../../cache/cache.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
+import type { PushService } from '../../push/push.service.js';
 import type { RequestsStream } from '../requests.stream.js';
 import { ApplyToClubCommand } from './apply-to-club.command.js';
 import { ApplyToClubHandler } from './apply-to-club.handler.js';
@@ -9,6 +10,7 @@ describe('ApplyToClubHandler', () => {
   const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
   const cache = { remember: vi.fn(), invalidate: vi.fn() };
   const stream = { emit: vi.fn() };
+  const push = { send: vi.fn() };
   let handler: ApplyToClubHandler;
 
   const valuesOf = (call: number) => prisma.$queryRaw.mock.calls[call].slice(1);
@@ -19,6 +21,7 @@ describe('ApplyToClubHandler', () => {
       prisma as unknown as PrismaService,
       cache as unknown as CacheService,
       stream as unknown as RequestsStream,
+      push as unknown as PushService,
     );
   });
 
@@ -66,6 +69,22 @@ describe('ApplyToClubHandler', () => {
       await handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'));
 
       expect(cache.invalidate).toHaveBeenCalledWith('clubs');
+    });
+
+    it('sends a push to the host with the club title', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'host', title: 'Chess', isFull: false }]).mockResolvedValueOnce([{ id: 'a1' }]);
+
+      await handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'));
+
+      expect(push.send).toHaveBeenCalledWith('host', 'New request', 'Chess');
+    });
+
+    it('sends no push when the application is refused', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'host', title: 'Chess', isFull: false }]).mockResolvedValueOnce([]);
+
+      await expect(handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'))).rejects.toThrow('You already applied');
+
+      expect(push.send).not.toHaveBeenCalled();
     });
 
     it('tells the host about the new application', async () => {

@@ -1,12 +1,14 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { CacheService } from '../../cache/cache.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
+import type { PushService } from '../../push/push.service.js';
 import { ReviewRequestCommand } from './review-request.command.js';
 import { ReviewRequestHandler } from './review-request.handler.js';
 
 describe('ReviewRequestHandler', () => {
   const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
   const cache = { remember: vi.fn(), invalidate: vi.fn() };
+  const push = { send: vi.fn() };
   let handler: ReviewRequestHandler;
 
   const valuesOf = (call: number) => prisma.$queryRaw.mock.calls[call].slice(1);
@@ -14,7 +16,7 @@ describe('ReviewRequestHandler', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     prisma.$transaction.mockImplementation(async (callback) => callback(prisma));
-    handler = new ReviewRequestHandler(prisma as unknown as PrismaService, cache as unknown as CacheService);
+    handler = new ReviewRequestHandler(prisma as unknown as PrismaService, cache as unknown as CacheService, push as unknown as PushService);
   });
 
   describe('execute', () => {
@@ -65,6 +67,30 @@ describe('ReviewRequestHandler', () => {
       await expect(handler.execute(new ReviewRequestCommand('a1', 'host', 'approved'))).resolves.toEqual(updated);
       expect(valuesOf(1)).toEqual(['c1']);
       expect(valuesOf(2)).toEqual(['approved', 'a1', 'request_approved', 'Chess']);
+    });
+
+    it('sends the guest a push with the answer and the club title', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([pending]).mockResolvedValueOnce([{ taken: 0 }]).mockResolvedValueOnce([{ id: 'a1', userId: 'guest' }]);
+
+      await handler.execute(new ReviewRequestCommand('a1', 'host', 'approved'));
+
+      expect(push.send).toHaveBeenCalledWith('guest', 'You are in', 'Chess');
+    });
+
+    it('sends a "declined" push when the host declines', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([pending]).mockResolvedValueOnce([{ id: 'a1', userId: 'guest' }]);
+
+      await handler.execute(new ReviewRequestCommand('a1', 'host', 'declined'));
+
+      expect(push.send).toHaveBeenCalledWith('guest', 'Request declined', 'Chess');
+    });
+
+    it('sends no push when the command is refused', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ ...pending, status: 'approved' }]);
+
+      await expect(handler.execute(new ReviewRequestCommand('a1', 'host', 'declined'))).rejects.toThrow();
+
+      expect(push.send).not.toHaveBeenCalled();
     });
 
     it('invalidates the club list after the request is reviewed', async () => {

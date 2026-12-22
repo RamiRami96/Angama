@@ -32,7 +32,8 @@
       ["expo-router", { "root": "app" }],
       "expo-secure-store",
       "expo-image",
-      "expo-image-picker"
+      "expo-image-picker",
+      "expo-notifications"
     ]
   }
 }

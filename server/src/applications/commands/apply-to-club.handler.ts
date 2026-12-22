@@ -3,6 +3,7 @@ import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { CacheService, CLUBS_CACHE } from '../../cache/cache.service.js';
 import type { Application } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { PushService } from '../../push/push.service.js';
 import { RequestsStream } from '../requests.stream.js';
 import { ApplyToClubCommand } from './apply-to-club.command.js';
 
@@ -12,6 +13,7 @@ export class ApplyToClubHandler implements ICommandHandler<ApplyToClubCommand> {
         private readonly prisma: PrismaService,
         private readonly cache: CacheService,
         private readonly stream: RequestsStream,
+        private readonly push: PushService,
     ) {}
 
     async execute({ clubId, userId, message }: ApplyToClubCommand): Promise<Application> {
@@ -54,6 +56,8 @@ export class ApplyToClubHandler implements ICommandHandler<ApplyToClubCommand> {
         await this.cache.invalidate(CLUBS_CACHE);
 
         this.stream.emit(club.hostId, row);
+
+        await this.push.send(club.hostId, 'New request', club.title);
 
         return row
     }

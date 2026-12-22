@@ -1,5 +1,6 @@
 import { GUARDS_METADATA } from '@nestjs/common/constants.js';
 import { AuthGuard } from '../auth/auth.guard.js';
+import type { PushService } from '../push/push.service.js';
 import { MeController } from './me.controller.js';
 import type { MeService } from './me.service.js';
 
@@ -11,12 +12,13 @@ describe('MeController', () => {
     findGoing: vi.fn(),
     uploadAvatar: vi.fn(),
   };
+  const push = { register: vi.fn() };
   const req = { userId: 'u1' };
   let controller: MeController;
 
   beforeEach(() => {
     vi.resetAllMocks();
-    controller = new MeController(service as unknown as MeService);
+    controller = new MeController(service as unknown as MeService, push as unknown as PushService);
   });
 
   it('is protected by AuthGuard', () => {
@@ -58,5 +60,11 @@ describe('MeController', () => {
 
     await expect(controller.uploadAvatar(file, req)).resolves.toBe('me');
     expect(service.uploadAvatar).toHaveBeenCalledWith('u1', file);
+  });
+
+  it('registerPushToken saves the token for the current user', async () => {
+    await controller.registerPushToken({ token: 'ExponentPushToken[abc]' }, req);
+
+    expect(push.register).toHaveBeenCalledWith('u1', 'ExponentPushToken[abc]');
   });
 });

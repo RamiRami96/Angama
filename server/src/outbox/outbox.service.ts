@@ -21,15 +21,11 @@ export class OutboxService {
     }
 
     handle(name: string, message: { id: string; traceparent?: string | null }, work: () => Promise<void>) {
-        const parent = propagation.extract(ROOT_CONTEXT, { traceparent: message.traceparent ?? '' });
+        const parent = propagation.extract(ROOT_CONTEXT, message);
 
-        return trace.getTracer('angama').startActiveSpan(name, {}, parent, async (span) => {
-            try {
-                await this.once(message.id, work);
-            } finally {
-                span.end();
-            }
-        });
+        return trace.getTracer('angama').startActiveSpan(name, {}, parent, (span) =>
+            this.once(message.id, work).finally(() => span.end()),
+        );
     }
 
     async once(id: string, work: () => Promise<void>) {

@@ -2,6 +2,8 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Patch, Post, Query, Req, U
 import { ApiBadRequestResponse, ApiBearerAuth, ApiBody, ApiConflictResponse, ApiConsumes, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { MeService } from './me.service.js';
+import { PushService } from '../push/push.service.js';
+import { RegisterPushTokenDto } from './dto/register-push-token.dto.js';
 import { UpdateMeDto } from './dto/update-me.dto.js';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AvatarFile } from './me.model.js';
@@ -14,7 +16,10 @@ import { ErrorResponse } from '../common/error.response.js';
 @UseGuards(AuthGuard)
 @Controller('me')
 export class MeController {
-    constructor(private readonly meService: MeService) {}
+    constructor(
+        private readonly meService: MeService,
+        private readonly push: PushService,
+    ) {}
 
     @Get()
     @ApiOperation({ summary: 'Get your profile' })
@@ -60,6 +65,15 @@ export class MeController {
     @ApiNoContentResponse()
     readNotifications(@Req() req: { userId: string }) {
         return this.meService.readNotifications(req.userId)
+    }
+
+    @Post('push-token')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    @ApiOperation({ summary: 'Save this phone for push notifications', description: 'Call it after every login. A token that belonged to another account moves to yours.' })
+    @ApiNoContentResponse()
+    @ApiBadRequestResponse({ description: 'Not an Expo push token', type: ErrorResponse })
+    registerPushToken(@Body() dto: RegisterPushTokenDto, @Req() req: { userId: string }) {
+        return this.push.register(req.userId, dto.token)
     }
 
     @Post('avatar')

@@ -3,6 +3,7 @@ import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { CacheService, CLUBS_CACHE } from '../../cache/cache.service.js';
 import type { Application } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { PushService } from '../../push/push.service.js';
 import { ReviewRequestCommand } from './review-request.command.js';
 
 @CommandHandler(ReviewRequestCommand)
@@ -10,10 +11,11 @@ export class ReviewRequestHandler implements ICommandHandler<ReviewRequestComman
     constructor(
         private readonly prisma: PrismaService,
         private readonly cache: CacheService,
+        private readonly push: PushService,
     ) {}
 
     async execute({ requestId, userId, status }: ReviewRequestCommand): Promise<Application> {
-        const row = await this.prisma.$transaction(async (tx) => {
+        const { row, title } = await this.prisma.$transaction(async (tx) => {
             const found = await tx.$queryRaw<{ status: string; clubId: string; hostId: string; title: string; seatsTotal: number }[]>`
                 SELECT a.status, a."clubId", c."hostId", c.title, c."seatsTotal"
                 FROM "Application" a
@@ -53,10 +55,12 @@ export class ReviewRequestHandler implements ICommandHandler<ReviewRequestComman
                 SELECT * FROM updated
             `
 
-            return rows[0];
+            return { row: rows[0], title: request.title };
         });
 
         await this.cache.invalidate(CLUBS_CACHE);
+
+        await this.push.send(row.userId, status === 'approved' ? 'You are in' : 'Request declined', title);
 
         return row;
     }

@@ -29,3 +29,7 @@ export function readNotifications(): Promise<void> {
 export function getGoingClubs(page: number): Promise<Page<Club>> {
   return api.get(`/me/going${buildQuery({ page })}`);
 }
+
+export function registerPushToken(token: string): Promise<void> {
+  return api.post('/me/push-token', { token });
+}
