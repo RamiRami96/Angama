@@ -18,12 +18,12 @@ describe('OutboxRelay', () => {
   });
 
   it('publishes each waiting row with its id and marks them published', async () => {
-    tx.$queryRaw.mockResolvedValueOnce([{ id: 'o1', queue: 'mail', payload: { to: 'a' } }, { id: 'o2', queue: 'mail', payload: { to: 'b' } }]);
+    tx.$queryRaw.mockResolvedValueOnce([{ id: 'o1', queue: 'mail', payload: { to: 'a' }, traceparent: '00-t1-s1-01' }, { id: 'o2', queue: 'mail', payload: { to: 'b' }, traceparent: null }]);
 
     await relay.relay();
 
-    expect(queue.publish).toHaveBeenNthCalledWith(1, 'mail', { id: 'o1', data: { to: 'a' } });
-    expect(queue.publish).toHaveBeenNthCalledWith(2, 'mail', { id: 'o2', data: { to: 'b' } });
+    expect(queue.publish).toHaveBeenNthCalledWith(1, 'mail', { id: 'o1', data: { to: 'a' }, traceparent: '00-t1-s1-01' });
+    expect(queue.publish).toHaveBeenNthCalledWith(2, 'mail', { id: 'o2', data: { to: 'b' }, traceparent: null });
     expect(tx.$executeRaw.mock.calls[0][1]).toEqual(['o1', 'o2']);
   });
 

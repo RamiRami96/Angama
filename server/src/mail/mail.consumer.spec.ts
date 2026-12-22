@@ -6,7 +6,7 @@ import { MAIL_QUEUE, MailService } from './mail.service.js';
 
 describe('MailConsumer', () => {
   const queue = { enabled: true, consume: vi.fn() };
-  const outbox = { once: vi.fn() };
+  const outbox = { handle: vi.fn() };
   const mail = { deliver: vi.fn() };
   let consumer: MailConsumer;
 
@@ -14,7 +14,7 @@ describe('MailConsumer', () => {
     vi.resetAllMocks();
     queue.enabled = true;
     vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
-    outbox.once.mockImplementation((_id: string, work: () => Promise<void>) => work());
+    outbox.handle.mockImplementation((_name: string, _message: unknown, work: () => Promise<void>) => work());
     consumer = new MailConsumer(queue as unknown as QueueService, outbox as unknown as OutboxService, mail as unknown as MailService);
   });
 
@@ -30,10 +30,11 @@ describe('MailConsumer', () => {
     await consumer.onModuleInit();
 
     const [name, handler] = queue.consume.mock.calls[0];
-    await handler({ id: 'm1', data: { to: 'b@x.io', subject: 'Yo', text: 'Body' } });
+    const message = { id: 'm1', data: { to: 'b@x.io', subject: 'Yo', text: 'Body' }, traceparent: '00-abc-def-01' };
+    await handler(message);
 
     expect(name).toBe(MAIL_QUEUE);
-    expect(outbox.once).toHaveBeenCalledWith('m1', expect.any(Function));
+    expect(outbox.handle).toHaveBeenCalledWith('send mail', message, expect.any(Function));
     expect(mail.deliver).toHaveBeenCalledWith({ to: 'b@x.io', subject: 'Yo', text: 'Body' });
   });
 });

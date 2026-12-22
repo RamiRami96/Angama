@@ -17,7 +17,7 @@ describe('OutboxService', () => {
       await service.add('mail', { to: 'a@x.io' }, tx as never);
 
       expect(tx.$executeRaw).toHaveBeenCalledOnce();
-      expect(tx.$executeRaw.mock.calls[0].slice(1)).toEqual(['mail', '{"to":"a@x.io"}']);
+      expect(tx.$executeRaw.mock.calls[0].slice(1)).toEqual(['mail', '{"to":"a@x.io"}', null]);
       expect(prisma.$executeRaw).not.toHaveBeenCalled();
     });
   });
@@ -48,6 +48,24 @@ describe('OutboxService', () => {
 
       await expect(service.once('m1', () => Promise.reject(new Error('boom')))).rejects.toThrow('boom');
       expect(prisma.$executeRaw).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('handle', () => {
+    it('runs the work once, like once()', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+      const work = vi.fn().mockResolvedValue(undefined);
+
+      await service.handle('send mail', { id: 'm1', traceparent: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01' }, work);
+
+      expect(work).toHaveBeenCalledOnce();
+      expect(prisma.$executeRaw.mock.calls[0].slice(1)).toEqual(['m1']);
+    });
+
+    it('lets the error of the work through', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(service.handle('send mail', { id: 'm1' }, () => Promise.reject(new Error('boom')))).rejects.toThrow('boom');
     });
   });
 });

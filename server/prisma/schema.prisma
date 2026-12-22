@@ -38,6 +38,7 @@ model User {
   refreshTokens   RefreshToken[]
   emailTokens     EmailToken[]
   notifications   Notification[]
+  pushTokens      PushToken[]
 }
 
 model Club {
@@ -119,6 +120,7 @@ model Outbox {
   payload     Json
   createdAt   DateTime  @default(now())
   publishedAt DateTime?
+  traceparent String?
 
   @@index([createdAt])
 }
@@ -140,4 +142,13 @@ model Notification {
   createdAt DateTime  @default(now())
 
   @@index([userId, createdAt])
+}
+
+model PushToken {
+  token     String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }

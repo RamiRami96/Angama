@@ -122,6 +122,7 @@ A new request notifies the host; approve or decline notifies the guest (saved in
 
 ### Tracing, errors and alerts
 All off until set, and they need `--import ./dist/instrument.js` (`pnpm start:prod`, `pnpm start:worker` and the Dockerfile have it, `pnpm start:dev` does not).
+- Trace linking: the outbox row stores the request's `traceparent`, so a worker's `send mail` or `send push` span joins the trace of the request that caused it.
 - `OTEL_EXPORTER_OTLP_ENDPOINT` (for example `http://localhost:4318`) sends spans for HTTP, routes and SQL to any OTLP collector; `OTEL_TRACES_EXPORTER=console` prints them; `OTEL_SERVICE_NAME` names the process.
 - `SENTRY_DSN` sends every 500 error, with stack and `requestId`, to Sentry.
 - `monitoring/alerts.yml`: server down, over 5% errors, p95 over 1 s. They show on Prometheus's Alerts page; Slack or email needs Alertmanager.

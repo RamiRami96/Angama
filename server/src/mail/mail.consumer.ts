@@ -14,8 +14,8 @@ export class MailConsumer implements OnModuleInit {
     async onModuleInit() {
         if (!this.queue.enabled) return;
 
-        await this.queue.consume(MAIL_QUEUE, (message: { id: string; data: Mail }) =>
-            this.outbox.once(message.id, () => this.mail.deliver(message.data)),
+        await this.queue.consume(MAIL_QUEUE, (message: { id: string; data: Mail; traceparent?: string }) =>
+            this.outbox.handle('send mail', message, () => this.mail.deliver(message.data)),
         );
     }
 }

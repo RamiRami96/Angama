@@ -69,7 +69,7 @@ describe('Outbox (e2e, needs RabbitMQ on localhost:5672)', () => {
 
     await relay.relay();
 
-    await vi.waitFor(() => expect(received).toEqual([{ id: expect.any(String), data: { to: 'a@x.io' } }]));
+    await vi.waitFor(() => expect(received).toEqual([{ id: expect.any(String), data: { to: 'a@x.io' }, traceparent: null }]));
     expect((await rows(queue))[0].publishedAt).not.toBeNull();
   });
 

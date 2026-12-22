@@ -17,15 +17,15 @@ export class OutboxRelay {
         if (!this.queue.enabled) return;
 
         await this.prisma.$transaction(async (tx) => {
-            const rows = await tx.$queryRaw<{ id: string; queue: string; payload: object }[]>`
-                SELECT id, queue, payload FROM "Outbox"
+            const rows = await tx.$queryRaw<{ id: string; queue: string; payload: object; traceparent: string | null }[]>`
+                SELECT id, queue, payload, traceparent FROM "Outbox"
                 WHERE "publishedAt" IS NULL
                 ORDER BY "createdAt"
                 LIMIT 50
                 FOR UPDATE SKIP LOCKED
             `
 
-            for (const row of rows) await this.queue.publish(row.queue, { id: row.id, data: row.payload });
+            for (const row of rows) await this.queue.publish(row.queue, { id: row.id, data: row.payload, traceparent: row.traceparent });
 
             await tx.$executeRaw`
                 UPDATE "Outbox" SET "publishedAt" = (NOW() AT TIME ZONE 'UTC')
