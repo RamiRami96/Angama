@@ -1,4 +1,4 @@
-import { collectDefaultMetrics, Counter, Histogram, register } from '@prometheus-io/client';
+import { collectDefaultMetrics, Counter, Gauge, Histogram, register } from '@prometheus-io/client';
 
 collectDefaultMetrics();
 
@@ -12,6 +12,11 @@ export const cacheLookups = new Counter({
     name: 'cache_lookups_total',
     help: 'Club list lookups in Redis',
     labelNames: ['result'],
+});
+
+export const outboxOldest = new Gauge({
+    name: 'outbox_oldest_unpublished_seconds',
+    help: 'Age of the oldest outbox row that no worker has published yet',
 });
 
 export { register };

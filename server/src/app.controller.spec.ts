@@ -17,6 +17,22 @@ describe('AppController', () => {
     });
   });
 
+  describe('metrics', () => {
+    const res = { type: vi.fn() };
+
+    it('shows how old the oldest unpublished outbox row is', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ age: 42 }]);
+
+      await expect(appController.metrics(res as never)).resolves.toContain('outbox_oldest_unpublished_seconds 42');
+    });
+
+    it('still answers when the database does not', async () => {
+      prisma.$queryRaw.mockReturnValueOnce(Promise.reject(new Error('down')));
+
+      await expect(appController.metrics(res as never)).resolves.toContain('outbox_oldest_unpublished_seconds 0');
+    });
+  });
+
   describe('health', () => {
     it('says ok while the database answers', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([{ '?column?': 1 }]);

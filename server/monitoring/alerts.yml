@@ -24,3 +24,9 @@ groups:
         for: 1m
         annotations:
           summary: Failed messages wait in a .dead queue, check the logs and run pnpm replay <queue>
+
+      - alert: OutboxStuck
+        expr: outbox_oldest_unpublished_seconds > 300
+        for: 1m
+        annotations:
+          summary: Mail or push has waited over 5 minutes in the outbox, check that the worker and RabbitMQ run

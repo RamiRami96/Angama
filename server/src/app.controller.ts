@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { ApiExcludeEndpoint } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { AppService } from './app.service.js';
-import { register } from './metrics/metrics.js';
+import { outboxOldest, register } from './metrics/metrics.js';
 import { PrismaService } from './prisma/prisma.service.js';
 
 @Controller()
@@ -34,7 +34,13 @@ export class AppController {
   @Version(VERSION_NEUTRAL)
   @SkipThrottle()
   @ApiExcludeEndpoint()
-  metrics(@Res({ passthrough: true }) res: Response) {
+  async metrics(@Res({ passthrough: true }) res: Response) {
+    const rows = await this.prisma.$queryRaw<{ age: number }[]>`
+      SELECT COALESCE(EXTRACT(EPOCH FROM NOW() - MIN("createdAt")), 0)::float AS age
+      FROM "Outbox" WHERE "publishedAt" IS NULL
+    `.catch(() => []);
+
+    outboxOldest.set(rows[0]?.age ?? 0);
     res.type(register.contentType);
 
     return register.metrics();

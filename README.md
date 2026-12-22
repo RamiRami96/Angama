@@ -86,7 +86,7 @@ Register mails the first token; `GET /v1/me` returns `emailVerified` (changing t
 The previous avatar file is deleted after a new upload (a failed delete is ignored).
 
 ### Metrics and load test
-`GET /metrics` (Prometheus text, no token) has `http_request_duration_seconds` (method, route pattern, status), `cache_lookups_total` and Node defaults. **Do not expose it to the internet.**
+`GET /metrics` (Prometheus text, no token) has `http_request_duration_seconds` (method, route pattern, status), `cache_lookups_total`, `outbox_oldest_unpublished_seconds` (age of the oldest mail or push the worker has not published; 0 when none wait) and Node defaults. **Do not expose it to the internet.**
 
 ```bash
 brew install prometheus grafana k6
@@ -128,7 +128,7 @@ All off until set, and they need `--import ./dist/instrument.js` (`pnpm start:pr
 - Trace linking: the outbox row stores the request's `traceparent`, so a worker's `send mail` or `send push` span joins the trace of the request that caused it.
 - `OTEL_EXPORTER_OTLP_ENDPOINT` (for example `http://localhost:4318`) sends spans for HTTP, routes and SQL to any OTLP collector; `OTEL_TRACES_EXPORTER=console` prints them; `OTEL_SERVICE_NAME` names the process.
 - `SENTRY_DSN` sends every 500 error, with stack and `requestId`, to Sentry.
-- `monitoring/alerts.yml`: server down, over 5% errors, p95 over 1 s, messages waiting in a `.dead` queue (needs RabbitMQ's `rabbitmq_prometheus` plugin on port 15692: `rabbitmq-plugins enable rabbitmq_prometheus`; it is on in the Docker image and compose publishes the port). They show on Prometheus's Alerts page; Slack or email needs Alertmanager.
+- `monitoring/alerts.yml`: server down, over 5% errors, p95 over 1 s, the outbox stuck for 5 minutes (worker or RabbitMQ is down), messages waiting in a `.dead` queue (needs RabbitMQ's `rabbitmq_prometheus` plugin on port 15692: `rabbitmq-plugins enable rabbitmq_prometheus`; it is on in the Docker image and compose publishes the port). They show on Prometheus's Alerts page; Slack or email needs Alertmanager.
 
 ### Production settings
 | Setting | Meaning |

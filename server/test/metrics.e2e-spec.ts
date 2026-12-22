@@ -1,5 +1,6 @@
 import { HttpStatus, INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { PrismaService } from '../src/prisma/prisma.service.js';
 import { authHeader, closeTestApp, createClub, createTestApp, registerUser, resetDb } from './helpers.js';
 
 describe('Metrics (e2e)', () => {
@@ -16,6 +17,29 @@ describe('Metrics (e2e)', () => {
 
     expect(res.headers['content-type']).toContain('text/plain');
     expect(res.text).toContain('nodejs_eventloop_lag_seconds');
+  });
+
+  it('shows 0 for an empty outbox and the age of an unpublished row', async () => {
+    const prisma = app.get(PrismaService);
+    await prisma.$executeRaw`DELETE FROM "Outbox"`;
+    expect(await metrics()).toMatch(/outbox_oldest_unpublished_seconds 0\n/);
+
+    await prisma.$executeRaw`
+      INSERT INTO "Outbox" (id, queue, payload, "createdAt")
+      VALUES (gen_random_uuid(), 'mail', '{}'::jsonb, NOW() - INTERVAL '10 minutes')
+    `;
+    const age = Number((await metrics()).match(/^outbox_oldest_unpublished_seconds (\S+)/m)?.[1]);
+    await prisma.$executeRaw`DELETE FROM "Outbox"`;
+
+    expect(age).toBeGreaterThan(590);
+    expect(age).toBeLessThan(700);
+
+    await prisma.$executeRaw`INSERT INTO "Outbox" (id, queue, payload) VALUES (gen_random_uuid(), 'mail', '{}'::jsonb)`;
+    const fresh = Number((await metrics()).match(/^outbox_oldest_unpublished_seconds (\S+)/m)?.[1]);
+    await prisma.$executeRaw`DELETE FROM "Outbox"`;
+
+    expect(fresh).toBeGreaterThanOrEqual(0);
+    expect(fresh).toBeLessThan(5);
   });
 
   it('counts requests by the route pattern, never by the real id', async () => {
