@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Patch, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiBearerAuth, ApiBody, ApiConflictResponse, ApiConsumes, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { MeService } from './me.service.js';
@@ -74,6 +74,14 @@ export class MeController {
     @ApiBadRequestResponse({ description: 'Not an Expo push token', type: ErrorResponse })
     registerPushToken(@Body() dto: RegisterPushTokenDto, @Req() req: { userId: string }) {
         return this.push.register(req.userId, dto.token)
+    }
+
+    @Delete('push-token/:token')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    @ApiOperation({ summary: 'Forget this phone', description: 'Call it on logout so the next person on this phone does not get your pushes. Only removes a token that is yours.' })
+    @ApiNoContentResponse()
+    forgetPushToken(@Param('token') token: string, @Req() req: { userId: string }) {
+        return this.push.forget(req.userId, token)
     }
 
     @Post('avatar')

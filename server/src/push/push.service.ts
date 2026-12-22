@@ -22,6 +22,10 @@ export class PushService {
         `
     }
 
+    async forget(userId: string, token: string) {
+        await this.prisma.$executeRaw`DELETE FROM "PushToken" WHERE token = ${token} AND "userId" = ${userId}`
+    }
+
     async send(userId: string, title: string, body: string) {
         const push = { userId, title, body };
 

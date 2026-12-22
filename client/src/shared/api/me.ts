@@ -30,6 +30,10 @@ export function getGoingClubs(page: number): Promise<Page<Club>> {
   return api.get(`/me/going${buildQuery({ page })}`);
 }
 
+export function forgetPushToken(token: string): Promise<void> {
+  return api.del(`/me/push-token/${encodeURIComponent(token)}`);
+}
+
 export function registerPushToken(token: string): Promise<void> {
   return api.post('/me/push-token', { token });
 }

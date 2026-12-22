@@ -12,7 +12,7 @@ describe('MeController', () => {
     findGoing: vi.fn(),
     uploadAvatar: vi.fn(),
   };
-  const push = { register: vi.fn() };
+  const push = { register: vi.fn(), forget: vi.fn() };
   const req = { userId: 'u1' };
   let controller: MeController;
 
@@ -66,5 +66,11 @@ describe('MeController', () => {
     await controller.registerPushToken({ token: 'ExponentPushToken[abc]' }, req);
 
     expect(push.register).toHaveBeenCalledWith('u1', 'ExponentPushToken[abc]');
+  });
+
+  it('forgetPushToken removes the token for the current user', async () => {
+    await controller.forgetPushToken('ExponentPushToken[abc]', req);
+
+    expect(push.forget).toHaveBeenCalledWith('u1', 'ExponentPushToken[abc]');
   });
 });

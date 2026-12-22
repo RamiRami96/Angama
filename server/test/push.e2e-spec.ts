@@ -77,6 +77,27 @@ describe('Push notifications (e2e)', () => {
     expect(sent).toEqual([]);
   });
 
+  it('stops sending to a phone after its owner forgets the token, and only the owner can forget it', async () => {
+    const host = await registerUser(app);
+    const stranger = await registerUser(app);
+    const guest = await registerUser(app);
+    const secondGuest = await registerUser(app);
+    const club = await createClub(app, host.token);
+    const token = 'ExponentPushToken[host-phone]';
+    await saveToken(host.token, token).expect(HttpStatus.NO_CONTENT);
+    const forget = (who: string) =>
+      request(app.getHttpServer()).delete(`/v1/me/push-token/${encodeURIComponent(token)}`).set(authHeader(who)).expect(HttpStatus.NO_CONTENT);
+
+    await forget(stranger.token);
+    await apply(app, guest.token, club.id).expect(HttpStatus.CREATED);
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+
+    await forget(host.token);
+    await apply(app, secondGuest.token, club.id).expect(HttpStatus.CREATED);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(sent).toHaveLength(1);
+  });
+
   it('refuses a token that is not an Expo push token, and needs a login', async () => {
     const user = await registerUser(app);
 

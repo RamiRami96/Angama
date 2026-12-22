@@ -1,2 +1,2 @@
 export { useNotifications, useReadNotifications } from './model/useNotifications';
-export { usePushToken } from './model/usePushToken';
+export { forgetThisPhone, usePushToken } from './model/usePushToken';
