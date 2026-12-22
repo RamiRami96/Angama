@@ -1,6 +1,8 @@
 import { Text } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useNotifications } from '@/entities/notification';
 import { useMe } from '@/entities/user';
-import { ErrorState, Screen, SectionHeader } from '@/shared/ui';
+import { ErrorState, ListRow, Screen, SectionHeader } from '@/shared/ui';
 import { ApplicationsBlock } from '@/widgets/applications-block';
 import { GoingBlock } from '@/widgets/going-block';
 import { ManagedClubBlock } from '@/widgets/managed-club-block';
@@ -9,6 +11,8 @@ import { RequestsCarousel } from '@/widgets/requests-carousel';
 
 export function ProfilePage() {
   const me = useMe();
+  const router = useRouter();
+  const unread = useNotifications().data?.unread ?? 0;
   const title = <Text accessibilityRole="header" className="px-1 text-title text-ink">Profile</Text>;
 
   if (me.isPending) {
@@ -33,6 +37,7 @@ export function ProfilePage() {
     <Screen contentClassName="gap-4">
       {title}
       <ProfileCard user={me.data} />
+      <ListRow title="Notifications" subtitle={unread > 0 ? `${unread} new` : 'Nothing new'} onPress={() => router.push('/notifications')} />
       {role === 'organizer' && hostedClubId ? (
         <>
           <RequestsCarousel clubId={hostedClubId} />

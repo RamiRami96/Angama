@@ -1,6 +1,6 @@
 import { api } from './client';
 import { buildQuery } from './query';
-import type { Application, Club, Page, UpdateProfileInput, User } from './types';
+import type { Application, Club, Notifications, Page, UpdateProfileInput, User } from './types';
 
 export const getMe = (): Promise<User> => api.get('/me');
 
@@ -16,6 +16,14 @@ export function uploadAvatar(uri: string): Promise<User> {
 
 export function getMyApplications(): Promise<Application[]> {
   return api.get('/me/applications');
+}
+
+export function getNotifications(): Promise<Notifications> {
+  return api.get('/me/notifications');
+}
+
+export function readNotifications(): Promise<void> {
+  return api.post('/me/notifications/read');
 }
 
 export function getGoingClubs(page: number): Promise<Page<Club>> {

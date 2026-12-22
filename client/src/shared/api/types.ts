@@ -45,6 +45,18 @@ export type JoinRequest = {
   user: Pick<User, 'id' | 'name' | 'interests'>;
 };
 
+export type NotificationType = 'request_received' | 'request_approved' | 'request_declined';
+
+export type AppNotification = {
+  id: string;
+  type: NotificationType;
+  data: { requestId: string; clubId: string; clubTitle: string };
+  read: boolean;
+  createdAt: string;
+};
+
+export type Notifications = { items: AppNotification[]; unread: number };
+
 export type Page<T> = { items: T[]; nextPage: number | null; total: number };
 
 export type AuthResponse = { token: string; user: User };
