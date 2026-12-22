@@ -1,4 +1,5 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import * as Sentry from '@sentry/node';
 import { randomUUID } from 'crypto';
 import type { Response } from 'express';
 import type { AppRequest } from './request.model.js';
@@ -39,6 +40,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
         const path = (req.originalUrl ?? '').split('?')[0];
         const message = exception instanceof Error ? exception.message : String(exception);
+
+        Sentry.captureException(exception, { tags: { requestId } });
 
         this.logger.error(
             `${req.method} ${path} requestId=${requestId} ${message}`,
