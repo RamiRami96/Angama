@@ -1,6 +1,6 @@
 import { HttpStatus, INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { authHeader, closeTestApp, createTestApp, registerUser, resetDb, uploads } from './helpers.js';
+import { authHeader, closeTestApp, createTestApp, registerUser, removed, resetDb, uploads } from './helpers.js';
 
 describe('Avatars and health check (e2e)', () => {
   let app: INestApplication;
@@ -10,6 +10,7 @@ describe('Avatars and health check (e2e)', () => {
   beforeEach(async () => {
     await resetDb(app);
     uploads.length = 0;
+    removed.length = 0;
   });
 
   const upload = (token: string, file: Buffer, type: string) =>
@@ -28,6 +29,16 @@ describe('Avatars and health check (e2e)', () => {
 
       const me = await request(app.getHttpServer()).get('/v1/me').set(authHeader(user.token)).expect(HttpStatus.OK);
       expect(me.body.avatarUrl).toBe(res.body.avatarUrl);
+    });
+
+    it('deletes the old photo when a new one is uploaded, and not before', async () => {
+      const user = await registerUser(app);
+
+      const first = await upload(user.token, Buffer.from('one'), 'image/png').expect(HttpStatus.CREATED);
+      expect(removed).toEqual([]);
+
+      await upload(user.token, Buffer.from('two'), 'image/png').expect(HttpStatus.CREATED);
+      expect(removed).toEqual([first.body.avatarUrl]);
     });
 
     it('refuses a file that is not a JPEG, PNG or WebP picture', async () => {

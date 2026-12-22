@@ -11,6 +11,8 @@ export const outbox: { to: string; subject: string; text: string }[] = [];
 
 export const uploads: { key: string; body: Buffer; contentType: string }[] = [];
 
+export const removed: string[] = [];
+
 export const lastMailTo = (email: string) => outbox.findLast((mail) => mail.to === email);
 
 export const tokenIn = (mail?: { text: string }) => mail?.text.match(/token: (\S+)/)?.[1] ?? '';
@@ -20,7 +22,7 @@ export async function createTestApp(): Promise<INestApplication> {
     .overrideProvider(MailService)
     .useValue({ send: async (to: string, subject: string, text: string) => { outbox.push({ to, subject, text }); } })
     .overrideProvider(StorageService)
-    .useValue({ upload: async (key: string, body: Buffer, contentType: string) => { uploads.push({ key, body, contentType }); return `https://files.test/${key}`; } })
+    .useValue({ upload: async (key: string, body: Buffer, contentType: string) => { uploads.push({ key, body, contentType }); return `https://files.test/${key}`; }, remove: async (url: string) => { removed.push(url); } })
     .compile();
   const app = moduleRef.createNestApplication({ logger: false });
 

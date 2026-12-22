@@ -69,7 +69,7 @@ Open http://localhost:3000/docs and press **Authorize** with the `token` from lo
 | `POST /v1/auth/forgot-password` `{ email }` | Mails a reset token. Always `204`, so nobody learns who is registered |
 | `POST /v1/auth/reset-password` `{ token, password }` | New password, logs out everywhere. One use, 1 hour |
 
-Register mails the first token; `GET /v1/me` returns `emailVerified` (changing the email resets it). Nothing is blocked for unverified users. **Mail is not really sent:** `MailService.deliver` only logs it, so copy the token from the log, or put an SMTP client there.
+Register mails the first token; `GET /v1/me` returns `emailVerified` (changing the email resets it). Nothing is blocked for unverified users. **Mail:** set `SMTP_URL` (for example `smtp://user:pass@smtp.example.com:587`, `smtps://...` for TLS) and optionally `MAIL_FROM` (default `Angama <no-reply@angama.local>`) to send real mail with nodemailer. Without `SMTP_URL` the mail is only written to the server log, so copy the token from there. If sending fails and RabbitMQ is off, the request still succeeds and the error is logged; with RabbitMQ the job is retried.
 
 ### Health and avatars
 `GET /health` (no token, no `/v1`, no rate limit) answers `200` while PostgreSQL answers `SELECT 1`. Use it for the load balancer and Docker. Redis is not checked.
@@ -83,7 +83,7 @@ Register mails the first token; `GET /v1/me` returns `emailVerified` (changing t
 | `AWS_REGION` | `auto` for R2, your region for AWS |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Keys that may write to the bucket |
 
-Old avatars are not deleted on a new upload.
+The previous avatar file is deleted after a new upload (a failed delete is ignored).
 
 ### Metrics and load test
 `GET /metrics` (Prometheus text, no token) has `http_request_duration_seconds` (method, route pattern, status), `cache_lookups_total` and Node defaults. **Do not expose it to the internet.**
@@ -98,7 +98,7 @@ ANGAMA_DASHBOARDS=$PWD/monitoring/grafana/dashboards GF_PATHS_PROVISIONING=$PWD/
 Open http://localhost:3001 (`admin`/`admin`), dashboard **Angama API**. Load test, against a test database only (it creates data): `DATABASE_URL=postgresql://.../angama_test THROTTLE_DISABLED=true pnpm start:prod`, then `k6 run load/clubs.js` (20 users, 45 s; fails above 1% errors or p95 300 ms).
 
 ### Docker
-`docker compose up --build` starts: `db` (PostgreSQL 17, volume `pgdata`, not published), `redis`, `rabbitmq`, `migrate` (runs `prisma migrate deploy` once), `server` (port 3000, avatars in the `uploads` volume) and `worker` (see below, no port). `docker compose down` keeps data, add `-v` to delete it. `server/.env` is passed in and needs `JWT_SECRET`; its `DATABASE_URL`, `REDIS_URL`, `RABBITMQ_URL` and `PORT` are overridden. The compose password `angama` is for development only. **Not run with a real Docker yet**; the steps were only run on the host.
+`docker compose up --build` starts: `db` (PostgreSQL 17, volume `pgdata`, not published), `redis`, `rabbitmq`, `migrate` (runs `prisma migrate deploy` once), `server` (port 3000, avatars in the `uploads` volume) and `worker` (see below, no port). `docker compose down` keeps data, add `-v` to delete it. `server/.env` is passed in and needs `JWT_SECRET`; its `DATABASE_URL`, `REDIS_URL`, `RABBITMQ_URL` and `PORT` are overridden. The compose password `angama` is for development only. **Not run with a real Docker yet**: only the steps (install with the Dockerfile's pnpm and the lockfile, `prisma generate`, build, migrate, start) were run on the host.
 
 ### Background jobs
 A second process, the **worker** (`pnpm build`, then `pnpm start:prod` and `pnpm start:worker`), sends the mails. RabbitMQ is optional: without `RABBITMQ_URL` mails are sent directly and no worker is needed. With it (`brew install rabbitmq`, `RABBITMQ_URL=amqp://localhost:5672`), mails wait in the outbox until a worker runs.
@@ -106,7 +106,7 @@ A second process, the **worker** (`pnpm build`, then `pnpm start:prod` and `pnpm
 ```
 API, one transaction: user/token + a row in "Outbox"        (the API never talks to RabbitMQ)
 worker relay (every second): publish the rows, mark them published
-worker consumer: queue "mail" → skip ids in "ProcessedMessage" → MailService.deliver
+worker consumer: queue "mail" → skip ids in "ProcessedMessage" → MailService.deliver (SMTP)
    it threw → "mail.retry" (10 s, back to "mail") → after 3 attempts "mail.dead"
 ```
 

@@ -89,7 +89,7 @@ export class AuthService {
             throw new UnauthorizedException('Wrong email or password')
         }
 
-        const { passwordHash, ...user} = row;
+        const { passwordHash: _passwordHash, ...user } = row;
 
         const tokens = await this.issueTokens(user.id);
 

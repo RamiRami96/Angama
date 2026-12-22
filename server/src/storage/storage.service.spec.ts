@@ -55,4 +55,30 @@ describe('StorageService', () => {
     expect(seen).toHaveLength(0);
     await rm(dir, { recursive: true });
   });
+
+  it('deletes the file from the bucket by the key in its address', async () => {
+    await new StorageService().remove('https://files.test/avatars/a.png');
+
+    expect(seen).toEqual([expect.objectContaining({ method: 'DELETE', url: '/angama/avatars/a.png?x-id=DeleteObject' })]);
+  });
+
+  it('deletes the file from the uploads folder when no bucket is set', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'angama-'));
+    vi.spyOn(process, 'cwd').mockReturnValue(dir);
+    vi.stubEnv('S3_BUCKET', '');
+    const storage = new StorageService();
+    await storage.upload('avatars/a.png', Buffer.from('png-bytes'), 'image/png');
+
+    await storage.remove('http://localhost:3000/uploads/avatars/a.png');
+
+    await expect(readFile(join(dir, 'uploads/avatars/a.png'))).rejects.toThrow();
+    await rm(dir, { recursive: true });
+  });
+
+  it('ignores an address that is not one of its avatars', async () => {
+    await new StorageService().remove('https://elsewhere.test/photo.png');
+    await new StorageService().remove('https://files.test/avatars/../secret.png');
+
+    expect(seen).toHaveLength(0);
+  });
 });

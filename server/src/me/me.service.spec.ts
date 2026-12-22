@@ -7,7 +7,7 @@ import type { StorageService } from '../storage/storage.service.js';
 describe('MeService', () => {
   const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
   const cache = { remember: vi.fn(), invalidate: vi.fn() };
-  const storage = { upload: vi.fn() };
+  const storage = { upload: vi.fn(), remove: vi.fn() };
   let service: MeService;
 
   const valuesOf = (call: number) => prisma.$queryRaw.mock.calls[call].slice(1);
@@ -174,7 +174,7 @@ describe('MeService', () => {
         'Only JPEG, PNG or WebP photos are allowed',
       );
       expect(storage.upload).not.toHaveBeenCalled();
-      expect(prisma.$executeRaw).not.toHaveBeenCalled();
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -182,8 +182,7 @@ describe('MeService', () => {
       ['image/png', 'png'],
       ['image/webp', 'webp'],
     ])('uploads %s as avatars/<uuid>.%s with its content type', async (mimetype, extension) => {
-      prisma.$executeRaw.mockResolvedValueOnce(1);
-      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'u1' }]);
+      prisma.$queryRaw.mockResolvedValueOnce([{ previous: null }]).mockResolvedValueOnce([{ id: 'u1' }]);
 
       await service.uploadAvatar('u1', { ...png, mimetype });
 
@@ -196,25 +195,41 @@ describe('MeService', () => {
 
     it('stores the address from the storage for this user and returns the fresh profile', async () => {
       const me = { id: 'u1', avatarUrl: 'will-be-from-db' };
-      prisma.$executeRaw.mockResolvedValueOnce(1);
-      prisma.$queryRaw.mockResolvedValueOnce([me]);
+      prisma.$queryRaw.mockResolvedValueOnce([{ previous: null }]).mockResolvedValueOnce([me]);
 
       await expect(service.uploadAvatar('u1', png)).resolves.toEqual(me);
 
-      const [url, userId] = prisma.$executeRaw.mock.calls[0].slice(1);
+      const [url, userId] = prisma.$queryRaw.mock.calls[0].slice(1);
       expect(url).toMatch(/^https:\/\/files\.test\/avatars\/[0-9a-f-]{36}\.png$/);
       expect(userId).toBe('u1');
+      expect(storage.remove).not.toHaveBeenCalled();
+    });
+
+    it('deletes the old picture after the new one is saved', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ previous: 'https://files.test/avatars/old.png' }]).mockResolvedValueOnce([{ id: 'u1' }]);
+      storage.remove.mockResolvedValue(undefined);
+
+      await service.uploadAvatar('u1', png);
+
+      expect(storage.remove).toHaveBeenCalledWith('https://files.test/avatars/old.png');
+    });
+
+    it('still succeeds when the old picture cannot be deleted', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ previous: 'https://files.test/avatars/old.png' }]).mockResolvedValueOnce([{ id: 'u1' }]);
+      storage.remove.mockRejectedValueOnce(new Error('S3 is down'));
+
+      await expect(service.uploadAvatar('u1', png)).resolves.toEqual({ id: 'u1' });
     });
 
     it('does not touch the profile when the upload fails', async () => {
       storage.upload.mockRejectedValueOnce(new Error('S3 is down'));
 
       await expect(service.uploadAvatar('u1', png)).rejects.toThrow('S3 is down');
-      expect(prisma.$executeRaw).not.toHaveBeenCalled();
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
     });
 
     it('throws 401 when the user no longer exists', async () => {
-      prisma.$executeRaw.mockResolvedValueOnce(0);
+      prisma.$queryRaw.mockResolvedValueOnce([]);
 
       await expect(service.uploadAvatar('u1', png)).rejects.toThrow(UnauthorizedException);
     });

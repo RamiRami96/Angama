@@ -178,11 +178,16 @@ export class MeService {
 
         const url = await this.storage.upload(`avatars/${randomUUID()}.${extension}`, file.buffer, file.mimetype);
 
-        const updated = await this.prisma.$executeRaw`
-            UPDATE "User" SET "avatarUrl" = ${url} WHERE id = ${userId}
+        const updated = await this.prisma.$queryRaw<{ previous: string | null }[]>`
+            UPDATE "User" u SET "avatarUrl" = ${url}
+            FROM (SELECT "avatarUrl" FROM "User" WHERE id = ${userId}) old
+            WHERE u.id = ${userId}
+            RETURNING old."avatarUrl" AS previous
         `
 
-        if (!updated) throw new UnauthorizedException('Log in first');
+        if (!updated[0]) throw new UnauthorizedException('Log in first');
+
+        if (updated[0].previous) await this.storage.remove(updated[0].previous).catch(() => undefined);
 
         return this.findMe(userId)
     } 
