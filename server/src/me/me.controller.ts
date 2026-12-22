@@ -28,6 +28,14 @@ export class MeController {
         return this.meService.findMe(req.userId)
     }
 
+    @Delete()
+    @HttpCode(HttpStatus.NO_CONTENT)
+    @ApiOperation({ summary: 'Delete your account', description: 'Removes you and everything of yours: your club with its requests, your own requests, notifications, phones and photo. It cannot be undone.' })
+    @ApiNoContentResponse()
+    remove(@Req() req: { userId: string }) {
+        return this.meService.remove(req.userId)
+    }
+
     @Patch()
     @ApiOperation({ summary: 'Update your profile', description: 'Replaces name, email, city and the whole list of interests.' })
     @ApiOkResponse({ type: MeResponse })

@@ -157,6 +157,36 @@ describe('MeService', () => {
     });
   });
 
+  describe('remove', () => {
+    it('deletes the user, refreshes the club list and deletes the photo', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ avatarUrl: 'https://files.test/avatars/me.png' }]);
+      storage.remove.mockResolvedValue(undefined);
+
+      await service.remove('u1');
+
+      expect(valuesOf(0)).toEqual(['u1']);
+      expect(cache.invalidate).toHaveBeenCalled();
+      expect(storage.remove).toHaveBeenCalledWith('https://files.test/avatars/me.png');
+    });
+
+    it('skips the storage when there is no photo, and still succeeds when it cannot be deleted', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ avatarUrl: null }]);
+      await service.remove('u1');
+      expect(storage.remove).not.toHaveBeenCalled();
+
+      prisma.$queryRaw.mockResolvedValueOnce([{ avatarUrl: 'https://files.test/avatars/me.png' }]);
+      storage.remove.mockRejectedValueOnce(new Error('S3 is down'));
+      await expect(service.remove('u1')).resolves.toBeUndefined();
+    });
+
+    it('throws 401 when the user does not exist', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(service.remove('u1')).rejects.toThrow(UnauthorizedException);
+      expect(cache.invalidate).not.toHaveBeenCalled();
+    });
+  });
+
   describe('uploadAvatar', () => {
     const png = { buffer: Buffer.from('png-bytes'), mimetype: 'image/png', size: 9 };
 

@@ -77,6 +77,18 @@ export class MeService {
         return this.findMe(userId)
     }
 
+    async remove(userId: string): Promise<void> {
+        const deleted = await this.prisma.$queryRaw<{ avatarUrl: string | null }[]>`
+            DELETE FROM "User" WHERE id = ${userId} RETURNING "avatarUrl"
+        `
+
+        if (!deleted[0]) throw new UnauthorizedException('Log in first');
+
+        await this.cache.invalidate(CLUBS_CACHE);
+
+        if (deleted[0].avatarUrl) await this.storage.remove(deleted[0].avatarUrl).catch(() => undefined);
+    }
+
     async findNotifications(userId: string) {
         const [items, counted] = await Promise.all([
             this.prisma.$queryRaw<NotificationRow[]>`

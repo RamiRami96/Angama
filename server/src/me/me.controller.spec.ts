@@ -11,6 +11,7 @@ describe('MeController', () => {
     findAllApplications: vi.fn(),
     findGoing: vi.fn(),
     uploadAvatar: vi.fn(),
+    remove: vi.fn(),
   };
   const push = { register: vi.fn(), forget: vi.fn() };
   const req = { userId: 'u1' };
@@ -60,6 +61,12 @@ describe('MeController', () => {
 
     await expect(controller.uploadAvatar(file, req)).resolves.toBe('me');
     expect(service.uploadAvatar).toHaveBeenCalledWith('u1', file);
+  });
+
+  it('remove deletes the current user', async () => {
+    await controller.remove(req);
+
+    expect(service.remove).toHaveBeenCalledWith('u1');
   });
 
   it('registerPushToken saves the token for the current user', async () => {

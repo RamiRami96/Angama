@@ -1,7 +1,7 @@
 import { HttpStatus, INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { authHeader, closeTestApp, createTestApp, lastMailTo, outbox, registerUser, resetDb, tokenIn } from './helpers.js';
+import { apply, authHeader, closeTestApp, createClub, createTestApp, lastMailTo, outbox, registerUser, removed, resetDb, tokenIn } from './helpers.js';
 
 describe('Account flows (e2e)', () => {
   let app: INestApplication;
@@ -148,5 +148,31 @@ describe('Account flows (e2e)', () => {
       await post('refresh').send({ refreshToken: user.refreshToken }).expect(HttpStatus.UNAUTHORIZED);
     });
 
+  });
+
+  describe('account deletion', () => {
+    const remove = (token: string) => request(app.getHttpServer()).delete('/v1/me').set(authHeader(token));
+
+    it('removes the user with the club, the requests and the photo, and ends every session', async () => {
+      const host = await registerUser(app);
+      const guest = await registerUser(app);
+      const club = await createClub(app, host.token);
+      await apply(app, guest.token, club.id).expect(HttpStatus.CREATED);
+      removed.length = 0;
+      const photo = (await request(app.getHttpServer()).post('/v1/me/avatar').set(authHeader(host.token)).attach('file', Buffer.from('png'), { filename: 'me', contentType: 'image/png' })).body.avatarUrl;
+
+      await remove(host.token).expect(HttpStatus.NO_CONTENT);
+
+      expect(removed).toEqual([photo]);
+      await me(host.token).expect(HttpStatus.UNAUTHORIZED);
+      await post('refresh').send({ refreshToken: host.refreshToken }).expect(HttpStatus.UNAUTHORIZED);
+      await login(host.email).expect(HttpStatus.UNAUTHORIZED);
+      await request(app.getHttpServer()).get(`/v1/clubs/${club.id}`).set(authHeader(guest.token)).expect(HttpStatus.NOT_FOUND);
+      expect((await request(app.getHttpServer()).get('/v1/me/applications').set(authHeader(guest.token))).body).toEqual([]);
+    });
+
+    it('needs a login', async () => {
+      await request(app.getHttpServer()).delete('/v1/me').expect(HttpStatus.UNAUTHORIZED);
+    });
   });
 });
