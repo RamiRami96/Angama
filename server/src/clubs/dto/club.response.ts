@@ -23,6 +23,11 @@ export class ClubResponse {
     @ApiProperty({ type: OrganizerResponse }) organizer!: OrganizerResponse;
 }
 
+export class ClubsPageResponse {
+    @ApiProperty({ type: [ClubResponse] }) items!: ClubResponse[];
+    @ApiProperty({ type: String, nullable: true, description: 'Send it as cursor to get the next page. Null on the last page' }) nextCursor!: string | null;
+}
+
 // The raw row returned by DELETE /v1/clubs/:id
 export class DeletedClubResponse {
     @ApiProperty() id!: string;

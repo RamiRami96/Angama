@@ -1,5 +1,6 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
+import { cutPage, decodeCursor } from '../../common/cursor.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { RequestRow, RequestsPage } from '../applications.model.js';
 import { FindRequestsQuery } from './find-requests.query.js';
@@ -8,10 +9,9 @@ import { FindRequestsQuery } from './find-requests.query.js';
 export class FindRequestsHandler implements IQueryHandler<FindRequestsQuery> {
     constructor(private readonly prisma: PrismaService) {}
 
-    async execute({ clubId, userId, page }: FindRequestsQuery): Promise<RequestsPage> {
+    async execute({ clubId, userId, cursor }: FindRequestsQuery): Promise<RequestsPage> {
         const pageSize = 5;
-        const pageNum = Math.max(Number(page) || 1, 1);
-        const offset = (pageNum - 1) * pageSize;
+        const after = decodeCursor(cursor);
 
         const clubs = await this.prisma.$queryRaw<{ hostId: string }[]>`
             SELECT "hostId" FROM "Club" WHERE id = ${clubId}
@@ -25,7 +25,7 @@ export class FindRequestsHandler implements IQueryHandler<FindRequestsQuery> {
 
 
         const rows = await this.prisma.$queryRaw<RequestRow[]>`
-            SELECT a.id, a."clubId", a.message, u.id AS "userId", u.name AS "userName",
+            SELECT a.id, a."clubId", a.message, a."createdAt", u.id AS "userId", u.name AS "userName",
                 ARRAY(
                     SELECT i.name FROM "Interest" i
                     JOIN "_InterestToUser" iu ON iu."A" = i.id
@@ -34,8 +34,10 @@ export class FindRequestsHandler implements IQueryHandler<FindRequestsQuery> {
             FROM "Application" a
             JOIN "User" u ON u.id = a."userId"
             WHERE a."clubId" = ${clubId} AND a.status = 'pending'
-            ORDER BY a."createdAt"
-            LIMIT ${pageSize} OFFSET ${offset}
+                AND (${after.at}::timestamp IS NULL
+                    OR (a."createdAt", a.id) > (${after.at}::timestamp, ${after.id}))
+            ORDER BY a."createdAt", a.id
+            LIMIT ${pageSize + 1}
         `
 
         const counts = await this.prisma.$queryRaw<{ total: bigint }[]>`
@@ -47,11 +49,13 @@ export class FindRequestsHandler implements IQueryHandler<FindRequestsQuery> {
 
         const total = Number(count.total)
 
-        const items = rows.map(({ userId: requesterId, userName, interests, ...request }) => ({
+        const { page, nextCursor } = cutPage(rows, pageSize, (row) => row.createdAt);
+
+        const items = page.map(({ userId: requesterId, userName, interests, createdAt: _createdAt, ...request }) => ({
             ...request,
             user: { id: requesterId, name: userName, interests },
         }))
 
-        return { items, nextPage: offset + pageSize < total ? pageNum + 1 : null, total }
+        return { items, nextCursor, total }
     }
 }

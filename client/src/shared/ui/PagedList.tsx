@@ -10,9 +10,10 @@ type Props<T> = {
   isFetchingNext: boolean;
   onRefresh?: () => void;
   isRefreshing?: boolean;
+  underTabBar?: boolean;
 };
 
-export function PagedList<T>({ data, keyExtractor, renderItem, onEndReached, isFetchingNext, onRefresh, isRefreshing }: Props<T>) {
+export function PagedList<T>({ data, keyExtractor, renderItem, onEndReached, isFetchingNext, onRefresh, isRefreshing, underTabBar }: Props<T>) {
   return (
     <FlatList
       data={data}
@@ -23,7 +24,8 @@ export function PagedList<T>({ data, keyExtractor, renderItem, onEndReached, isF
       onRefresh={onRefresh}
       refreshing={isRefreshing ?? false}
       showsVerticalScrollIndicator={false}
-      contentContainerClassName="gap-3 px-5 pb-12 pt-4"
+      keyboardShouldPersistTaps="handled"
+      contentContainerClassName={`gap-3 px-5 pt-4 ${underTabBar ? 'pb-32' : 'pb-12'}`}
       ListFooterComponent={
         isFetchingNext ? (
           <View className="items-center py-4">

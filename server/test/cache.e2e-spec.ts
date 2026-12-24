@@ -18,7 +18,7 @@ describe('Club list cache (e2e)', () => {
   });
 
   const list = async (token: string) =>
-    (await request(app.getHttpServer()).get('/v1/clubs').set(authHeader(token)).expect(HttpStatus.OK)).body as {
+    (await request(app.getHttpServer()).get('/v1/clubs').set(authHeader(token)).expect(HttpStatus.OK)).body.items as {
       seatsTaken: number; myStatus: string; organizer: { name: string };
     }[];
 
@@ -94,7 +94,7 @@ describe('Club list cache (e2e)', () => {
 
       const res = await request(brokenApp.getHttpServer()).get('/v1/clubs').set(authHeader(host.token)).expect(HttpStatus.OK);
 
-      expect(res.body).toHaveLength(1);
+      expect(res.body.items).toHaveLength(1);
     } finally {
       await brokenApp.get(PrismaService).$disconnect();
       await brokenApp.close();

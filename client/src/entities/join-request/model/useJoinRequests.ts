@@ -7,8 +7,8 @@ export function useJoinRequests(clubId: string | null) {
     queryKey: requestKeys.list(clubId ?? 'none'),
     queryFn: ({ pageParam }) => getJoinRequests(clubId as string, pageParam),
     enabled: clubId !== null,
-    initialPageParam: 1,
-    getNextPageParam: (last) => last.nextPage ?? undefined,
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
     select: (data) => ({
       items: data.pages.flatMap((p) => p.items),
       total: data.pages[0]?.total ?? 0,

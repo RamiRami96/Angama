@@ -1,16 +1,18 @@
 import { View } from 'react-native';
 import { SearchX } from 'lucide-react-native';
 import { ClubCard, type Club } from '@/entities/club';
-import { EmptyState, ErrorState, FadeInItem, useFirstLoadAnimation } from '@/shared/ui';
+import { EmptyState, ErrorState, FadeInItem, PagedList, useFirstLoadAnimation } from '@/shared/ui';
 
 type Props = {
   clubs: Club[] | undefined;
   isError: boolean;
   onRetry: () => void;
   onOpen: (club: Club) => void;
+  onEndReached: () => void;
+  isFetchingNext: boolean;
 };
 
-export function ClubCardList({ clubs, isError, onRetry, onOpen }: Props) {
+export function ClubCardList({ clubs, isError, onRetry, onOpen, onEndReached, isFetchingNext }: Props) {
   const animate = useFirstLoadAnimation(!!clubs?.length);
 
   if (isError) return <ErrorState title="Couldn't load clubs" onRetry={onRetry} />;
@@ -18,12 +20,19 @@ export function ClubCardList({ clubs, isError, onRetry, onOpen }: Props) {
     return <EmptyState icon={SearchX} title="No clubs found" message="Try another search or clear the filters." />;
   }
   return (
-    <View className="gap-3">
-      {clubs?.map((club, index) => (
-        <FadeInItem key={club.id} index={index} enabled={animate}>
-          <ClubCard club={club} onPress={() => onOpen(club)} />
-        </FadeInItem>
-      ))}
+    <View className="-mx-5 -mt-4 flex-1">
+      <PagedList
+        data={clubs ?? []}
+        keyExtractor={(club) => club.id}
+        renderItem={(club, index) => (
+          <FadeInItem index={index} enabled={animate}>
+            <ClubCard club={club} onPress={() => onOpen(club)} />
+          </FadeInItem>
+        )}
+        onEndReached={onEndReached}
+        isFetchingNext={isFetchingNext}
+        underTabBar
+      />
     </View>
   );
 }

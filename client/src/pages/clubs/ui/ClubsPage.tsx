@@ -30,12 +30,14 @@ export function ClubsPage() {
   );
 
   return (
-    <Screen header={header}>
+    <Screen scroll={false} padBottom={false} header={header}>
       <ClubCardList
         clubs={clubs.data}
-        isError={clubs.isError}
+        isError={clubs.isError && !clubs.data}
         onRetry={clubs.refetch}
         onOpen={(club) => router.push({ pathname: '/club/[id]', params: { id: club.id } })}
+        onEndReached={() => clubs.hasNextPage && !clubs.isFetchingNextPage && !clubs.isPlaceholderData && clubs.fetchNextPage()}
+        isFetchingNext={clubs.isFetchingNextPage}
       />
     </Screen>
   );

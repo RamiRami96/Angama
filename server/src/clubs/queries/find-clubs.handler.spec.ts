@@ -1,4 +1,5 @@
 import type { CacheService } from '../../cache/cache.service.js';
+import { encodeCursor } from '../../common/cursor.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { ClubFiltersDto } from '../dto/club-filters.dto.js';
 import { FindClubsHandler } from './find-clubs.handler.js';
@@ -24,16 +25,16 @@ describe('FindClubsHandler', () => {
         { id: 'c2', title: 'Mafia', organizerId: 'h2', organizerName: 'Dana' },
       ]);
 
-      await expect(handler.execute(new FindClubsQuery({} as ClubFiltersDto, 'u1'))).resolves.toEqual([
+      await expect(handler.execute(new FindClubsQuery({} as ClubFiltersDto, 'u1'))).resolves.toEqual({ nextCursor: null, items: [
         { id: 'c1', title: 'Zebra', organizer: { id: 'h1', name: 'Hosty' } },
         { id: 'c2', title: 'Mafia', organizer: { id: 'h2', name: 'Dana' } },
-      ]);
+      ] });
     });
 
     it('does not leave the flat organizer fields on the club', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([{ id: 'c1', organizerId: 'h1', organizerName: 'Hosty' }]);
 
-      const [club] = await handler.execute(new FindClubsQuery({} as ClubFiltersDto, 'u1'));
+      const { items: [club] } = await handler.execute(new FindClubsQuery({} as ClubFiltersDto, 'u1'));
 
       expect(club).not.toHaveProperty('organizerId');
       expect(club).not.toHaveProperty('organizerName');
@@ -42,7 +43,7 @@ describe('FindClubsHandler', () => {
     it('returns an empty list when there are no clubs', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([]);
 
-      await expect(handler.execute(new FindClubsQuery({} as ClubFiltersDto, 'u1'))).resolves.toEqual([]);
+      await expect(handler.execute(new FindClubsQuery({} as ClubFiltersDto, 'u1'))).resolves.toEqual({ items: [], nextCursor: null });
     });
 
     it('sends the user id for myStatus', async () => {
@@ -58,7 +59,7 @@ describe('FindClubsHandler', () => {
 
       await handler.execute(new FindClubsQuery({} as ClubFiltersDto, 'u1'));
 
-      expect(firstCallValues()).toEqual(['u1', 'u1', null, null, null, null, null, '%%', false, false, false]);
+      expect(firstCallValues()).toEqual(['u1', 'u1', null, null, null, null, null, null, null, null, null, false, false, false, null, null, null, 21]);
     });
 
     it('passes the filters through', async () => {
@@ -66,7 +67,7 @@ describe('FindClubsHandler', () => {
 
       await handler.execute(new FindClubsQuery({ type: 'game', language: 'German', date: '2026-12-20', online: 'true', week: 'true', freeSeats: 'true' }, 'u1'));
 
-      expect(firstCallValues()).toEqual(['u1', 'u1', 'game', 'German', '2026-12-20', '2026-12-20', '2026-12-20', '%%', true, true, true]);
+      expect(firstCallValues()).toEqual(['u1', 'u1', 'game', 'game', 'German', 'German', '2026-12-20', '2026-12-20', '2026-12-20', null, null, true, true, true, null, null, null, 21]);
     });
 
     it('turns on only the online filter when only online is sent', async () => {
@@ -74,7 +75,7 @@ describe('FindClubsHandler', () => {
 
       await handler.execute(new FindClubsQuery({ online: 'true' }, 'u1'));
 
-      expect(firstCallValues().slice(8)).toEqual([true, false, false]);
+      expect(firstCallValues().slice(11, 14)).toEqual([true, false, false]);
     });
 
     it('turns on only the week filter when only week is sent', async () => {
@@ -82,7 +83,26 @@ describe('FindClubsHandler', () => {
 
       await handler.execute(new FindClubsQuery({ week: 'true' }, 'u1'));
 
-      expect(firstCallValues().slice(8)).toEqual([false, true, false]);
+      expect(firstCallValues().slice(11, 14)).toEqual([false, true, false]);
+    });
+
+    it('shows 20 clubs and points at the last one when there are more', async () => {
+      const startsAt = new Date('2030-01-15T18:00:00.000Z');
+      prisma.$queryRaw.mockResolvedValueOnce(Array.from({ length: 21 }, (_, n) => ({ id: `c${n + 1}`, startsAt })));
+
+      const result = await handler.execute(new FindClubsQuery({}, 'u1'));
+
+      expect(result.items).toHaveLength(20);
+      expect(result.nextCursor).toBe(encodeCursor(startsAt, 'c20'));
+    });
+
+    it('continues after the cursor', async () => {
+      const startsAt = new Date('2030-01-15T18:00:00.000Z');
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await handler.execute(new FindClubsQuery({ cursor: encodeCursor(startsAt, 'c20') }, 'u1'));
+
+      expect(firstCallValues().slice(14)).toEqual([startsAt.toISOString(), startsAt.toISOString(), 'c20', 21]);
     });
 
     it('trims the search text and wraps it in %', async () => {

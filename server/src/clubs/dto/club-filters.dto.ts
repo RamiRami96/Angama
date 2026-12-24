@@ -29,4 +29,8 @@ export class ClubFiltersDto {
     @ApiPropertyOptional({ example: '2030-01-15', description: 'Day of the club, YYYY-MM-DD' })
     @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({ strict: true })
     date?: string;
+
+    @ApiPropertyOptional({ description: 'nextCursor of the previous page. Leave it out for the first page' })
+    @IsOptional() @IsString()
+    cursor?: string;
 }

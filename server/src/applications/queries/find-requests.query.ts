@@ -5,7 +5,7 @@ export class FindRequestsQuery extends Query<RequestsPage> {
     constructor(
         public readonly clubId: string,
         public readonly userId: string,
-        public readonly page: string | undefined,
+        public readonly cursor: string | undefined,
     ) {
         super();
     }

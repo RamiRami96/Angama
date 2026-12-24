@@ -6,6 +6,7 @@ import { ClubRow } from '../clubs/clubs.model.js';
 import bcrypt from 'bcryptjs';
 import { randomUUID } from 'crypto';
 import { CacheService, CLUBS_CACHE } from '../cache/cache.service.js';
+import { cutPage, decodeCursor } from '../common/cursor.js';
 import { StorageService } from '../storage/storage.service.js';
 
 const AVATAR_TYPES: Record<string, string> = {
@@ -151,10 +152,9 @@ export class MeService {
         }))
     }
 
-    async findGoing(userId: string, page: string | undefined) {
+    async findGoing(userId: string, cursor: string | undefined) {
         const pageSize = 5;
-        const pageNum = Math.max(Number(page) || 1, 1);
-        const offset = (pageNum - 1) * pageSize;
+        const after = decodeCursor(cursor);
 
         const rows = await this.prisma.$queryRaw<ClubRow[]>`
             SELECT c.id, c.type, c.title, c.description, c."startsAt",
@@ -171,8 +171,10 @@ export class MeService {
             JOIN "Club" c ON c.id = a."clubId"
             JOIN "User" u ON u.id = c."hostId"
             WHERE a."userId" = ${userId} AND a.status = 'approved'
-            ORDER BY c."startsAt"
-            LIMIT ${pageSize} OFFSET ${offset}    
+                AND (${after.at}::timestamp IS NULL
+                    OR (c."startsAt", c.id) > (${after.at}::timestamp, ${after.id}))
+            ORDER BY c."startsAt", c.id
+            LIMIT ${pageSize + 1}
         `
 
         const counts = await this.prisma.$queryRaw<{ total: bigint }[]>`
@@ -182,12 +184,14 @@ export class MeService {
 
         const total = Number(counts[0].total);
 
-        const items = rows.map(({ organizerId, organizerName, ...club }) => ({
+        const { page, nextCursor } = cutPage(rows, pageSize, (row) => row.startsAt);
+
+        const items = page.map(({ organizerId, organizerName, ...club }) => ({
             ...club,
             organizer: { id: organizerId, name: organizerName },
         }))
 
-        return { items, nextPage: offset + pageSize < total ? pageNum + 1 : null, total }
+        return { items, nextCursor, total }
     }
 
     async uploadAvatar(userId: string, file: AvatarFile | undefined): Promise<MeRow> {

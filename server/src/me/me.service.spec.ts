@@ -1,3 +1,4 @@
+import { encodeCursor } from '../common/cursor.js';
 import { BadRequestException, ConflictException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import { MeService } from './me.service.js';
@@ -117,44 +118,35 @@ describe('MeService', () => {
 
   describe('findGoing', () => {
     // what the SQL returns (flat)
-    const items = [{ id: 'c1', organizerId: 'h1', organizerName: 'Hosty' }];
+    const startsAt = new Date('2030-01-15T18:00:00.000Z');
+    const row = { id: 'c1', startsAt, organizerId: 'h1', organizerName: 'Hosty' };
 
-    it('returns the first page with nextPage and the organizer nested', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce(items).mockResolvedValueOnce([{ total: 6n }]);
+    it('nests the organizer, and has no cursor when everything fits on one page', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([row]).mockResolvedValueOnce([{ total: 1n }]);
+
+      await expect(service.findGoing('u1', undefined)).resolves.toEqual({
+        items: [{ id: 'c1', startsAt, organizer: { id: 'h1', name: 'Hosty' } }],
+        nextCursor: null,
+        total: 1,
+      });
+      expect(valuesOf(0)).toEqual(['u1', null, null, null, 6]);
+    });
+
+    it('asks for one row more, hides it and points at the last club shown', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([1, 2, 3, 4, 5, 6].map((n) => ({ ...row, id: `c${n}` }))).mockResolvedValueOnce([{ total: 6n }]);
 
       const result = await service.findGoing('u1', undefined);
 
-      expect(result).toEqual({
-        items: [{ id: 'c1', organizer: { id: 'h1', name: 'Hosty' } }],
-        nextPage: 2,
-        total: 6,
-      });
-      expect(valuesOf(0)).toEqual(['u1', 5, 0]);
+      expect(result.items).toHaveLength(5);
+      expect(result.nextCursor).toBe(encodeCursor(startsAt, 'c5'));
     });
 
-    it('returns nextPage null on the last page and uses the right offset', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce(items).mockResolvedValueOnce([{ total: 6n }]);
+    it('continues after the cursor', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ total: 6n }]);
 
-      const result = await service.findGoing('u1', '2');
+      await service.findGoing('u1', encodeCursor(startsAt, 'c5'));
 
-      expect(result.nextPage).toBeNull();
-      expect(valuesOf(0)).toEqual(['u1', 5, 5]);
-    });
-
-    it('returns nextPage null when the total fits exactly on the page', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce(items).mockResolvedValueOnce([{ total: 5n }]);
-
-      const result = await service.findGoing('u1', '1');
-
-      expect(result.nextPage).toBeNull();
-    });
-
-    it.each(['abc', '0', '-3'])('falls back to page 1 for page=%s', async (page) => {
-      prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ total: 0n }]);
-
-      await service.findGoing('u1', page);
-
-      expect(valuesOf(0)).toEqual(['u1', 5, 0]);
+      expect(valuesOf(0)).toEqual(['u1', startsAt.toISOString(), startsAt.toISOString(), 'c5', 6]);
     });
   });
 

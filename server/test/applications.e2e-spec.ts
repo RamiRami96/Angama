@@ -59,8 +59,8 @@ describe('Clubs and applications (e2e)', () => {
 
       const list = await request(app.getHttpServer()).get('/v1/clubs').set(authHeader(guest.token)).expect(200);
 
-      expect(list.body).toHaveLength(1);
-      expect(list.body[0].myStatus).toBe('none');
+      expect(list.body.items).toHaveLength(1);
+      expect(list.body.items[0].myStatus).toBe('none');
     });
   });
 
@@ -81,7 +81,7 @@ describe('Clubs and applications (e2e)', () => {
 
       const titles = async (path: string) => {
         const res = await request(app.getHttpServer()).get(path).set(authHeader(token)).expect(HttpStatus.OK);
-        return (res.body as { title: string }[]).map((club) => club.title);
+        return (res.body.items as { title: string }[]).map((club) => club.title);
       };
 
       expect(await titles('/v1/clubs?date=2030-01-15')).toEqual(['start', 'end']);

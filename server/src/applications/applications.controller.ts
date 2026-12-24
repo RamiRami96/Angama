@@ -40,12 +40,13 @@ export class ApplicationsController {
     @Get('clubs/:id/requests')
     @ApiOperation({ summary: 'List pending requests to your club', description: 'Host only. Oldest first, 5 per page.' })
     @ApiParam({ name: 'id', description: 'Club id' })
-    @ApiQuery({ name: 'page', required: false, example: 1, description: 'Page number, starting at 1' })
+    @ApiQuery({ name: 'cursor', required: false, description: 'nextCursor of the previous page. Leave it out for the first page' })
     @ApiOkResponse({ type: RequestsPageResponse })
+    @ApiBadRequestResponse({ description: 'The cursor is not valid', type: ErrorResponse })
     @ApiForbiddenResponse({ description: 'You are not the host of this club', type: ErrorResponse })
     @ApiNotFoundResponse({ description: 'No club with this id', type: ErrorResponse })
-    findRequests(@Param('id') id: string, @Query('page') page: string | undefined, @Req() req: { userId: string }) {
-        return this.queryBus.execute(new FindRequestsQuery(id, req.userId, page))
+    findRequests(@Param('id') id: string, @Query('cursor') cursor: string | undefined, @Req() req: { userId: string }) {
+        return this.queryBus.execute(new FindRequestsQuery(id, req.userId, cursor))
     }
 
     @Sse('requests/stream')

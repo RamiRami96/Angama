@@ -5,12 +5,13 @@ export type RequestRow = {
     userId: string;
     userName: string;
     interests: string[];
+    createdAt: Date;
 }
 
 export type RequestsPage = {
-    items: (Omit<RequestRow, 'userId' | 'userName' | 'interests'> & {
+    items: (Omit<RequestRow, 'userId' | 'userName' | 'interests' | 'createdAt'> & {
         user: { id: string; name: string; interests: string[] };
     })[];
-    nextPage: number | null;
+    nextCursor: string | null;
     total: number;
 };

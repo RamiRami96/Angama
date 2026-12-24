@@ -9,3 +9,8 @@ export type ClubRow = Club & {
 export type ClubListItem = Omit<ClubRow, 'organizerId' | 'organizerName'> & {
     organizer: { id: string; name: string };
 }
+
+export type ClubsPage = {
+    items: ClubListItem[];
+    nextCursor: string | null;
+}

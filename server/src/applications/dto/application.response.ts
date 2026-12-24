@@ -25,6 +25,6 @@ export class RequestItemResponse {
 
 export class RequestsPageResponse {
     @ApiProperty({ type: [RequestItemResponse] }) items!: RequestItemResponse[];
-    @ApiProperty({ type: Number, nullable: true, description: 'Number of the next page, or null on the last page' }) nextPage!: number | null;
+    @ApiProperty({ type: String, nullable: true, description: 'Send it as cursor to get the next page. Null on the last page' }) nextCursor!: string | null;
     @ApiProperty({ description: 'Number of pending requests in all pages' }) total!: number;
 }

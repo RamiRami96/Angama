@@ -26,8 +26,8 @@ export function readNotifications(): Promise<void> {
   return api.post('/me/notifications/read');
 }
 
-export function getGoingClubs(page: number): Promise<Page<Club>> {
-  return api.get(`/me/going${buildQuery({ page })}`);
+export function getGoingClubs(cursor?: string): Promise<Page<Club>> {
+  return api.get(`/me/going${buildQuery({ cursor })}`);
 }
 
 export function deleteAccount(password: string): Promise<void> {

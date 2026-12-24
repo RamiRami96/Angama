@@ -8,7 +8,7 @@ import { FindClubsQuery } from './queries/find-clubs.query.js';
 import { Club } from '../generated/prisma/client.js';
 import { CreateClubDto } from './dto/create-club.dto.js';
 import { ClubFiltersDto } from './dto/club-filters.dto.js';
-import { ClubResponse, DeletedClubResponse } from './dto/club.response.js';
+import { ClubResponse, ClubsPageResponse, DeletedClubResponse } from './dto/club.response.js';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { ErrorResponse } from '../common/error.response.js';
 
@@ -24,9 +24,9 @@ export class ClubsController {
     ) {}
 
     @Get()
-    @ApiOperation({ summary: 'List upcoming clubs', description: 'Only clubs that have not started yet, ordered by start time. All filters are optional and can be combined.' })
-    @ApiOkResponse({ type: [ClubResponse] })
-    @ApiBadRequestResponse({ description: 'A filter is not valid', type: ErrorResponse })
+    @ApiOperation({ summary: 'List upcoming clubs', description: 'Only clubs that have not started yet, ordered by start time, 20 per page. All filters are optional and can be combined.' })
+    @ApiOkResponse({ type: ClubsPageResponse })
+    @ApiBadRequestResponse({ description: 'A filter or the cursor is not valid', type: ErrorResponse })
     findAll(@Query() filters: ClubFiltersDto, @Req() req: { userId: string }) {
         return this.queryBus.execute(new FindClubsQuery(filters, req.userId))
     }

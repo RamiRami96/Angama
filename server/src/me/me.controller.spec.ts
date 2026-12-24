@@ -48,11 +48,11 @@ describe('MeController', () => {
     expect(service.findAllApplications).toHaveBeenCalledWith('u1');
   });
 
-  it('findGoing passes the user id and the page', async () => {
+  it('findGoing passes the user id and the cursor', async () => {
     service.findGoing.mockResolvedValue('page');
 
-    await expect(controller.findGoing('2', req)).resolves.toBe('page');
-    expect(service.findGoing).toHaveBeenCalledWith('u1', '2');
+    await expect(controller.findGoing('next', req)).resolves.toBe('page');
+    expect(service.findGoing).toHaveBeenCalledWith('u1', 'next');
   });
 
   it('uploadAvatar passes the user id and the file', async () => {

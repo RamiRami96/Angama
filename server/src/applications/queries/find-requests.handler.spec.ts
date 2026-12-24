@@ -1,4 +1,5 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { decodeCursor, encodeCursor } from '../../common/cursor.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { FindRequestsHandler } from './find-requests.handler.js';
 import { FindRequestsQuery } from './find-requests.query.js';
@@ -15,7 +16,8 @@ describe('FindRequestsHandler', () => {
   });
 
   describe('execute', () => {
-    const items = [{ id: 'a1', clubId: 'c1', message: 'hi', userId: 'u2', userName: 'Gina', interests: ['English'] }];
+    const at = new Date('2030-01-15T18:00:00.000Z');
+    const row = { id: 'a1', clubId: 'c1', message: 'hi', userId: 'u2', userName: 'Gina', interests: ['English'], createdAt: at };
     const nested = [
       { id: 'a1', clubId: 'c1', message: 'hi', user: { id: 'u2', name: 'Gina', interests: ['English'] } },
     ];
@@ -32,39 +34,41 @@ describe('FindRequestsHandler', () => {
       await expect(handler.execute(new FindRequestsQuery('c1', 'u1', undefined))).rejects.toThrow(ForbiddenException);
     });
 
-    it('returns the first page with nextPage when there are more', async () => {
+    const answer = (rows: object[], total: bigint) =>
       prisma.$queryRaw
         .mockResolvedValueOnce([{ hostId: 'u1' }])
-        .mockResolvedValueOnce(items)
-        .mockResolvedValueOnce([{ total: 7n }]);
+        .mockResolvedValueOnce(rows)
+        .mockResolvedValueOnce([{ total }]);
+
+    it('returns everything and no cursor when it fits on one page', async () => {
+      answer([row], 1n);
 
       const result = await handler.execute(new FindRequestsQuery('c1', 'u1', undefined));
 
-      expect(result).toEqual({ items: nested, nextPage: 2, total: 7 });
-      expect(valuesOf(1)).toEqual(['c1', 5, 0]);
+      expect(result).toEqual({ items: nested, nextCursor: null, total: 1 });
+      expect(valuesOf(1)).toEqual(['c1', null, null, null, 6]);
     });
 
-    it('returns nextPage null on the last page and uses the right offset', async () => {
-      prisma.$queryRaw
-        .mockResolvedValueOnce([{ hostId: 'u1' }])
-        .mockResolvedValueOnce(items)
-        .mockResolvedValueOnce([{ total: 7n }]);
+    it('asks for one row more, hides it and points at the last row shown', async () => {
+      answer([1, 2, 3, 4, 5, 6].map((n) => ({ ...row, id: `a${n}` })), 7n);
 
-      const result = await handler.execute(new FindRequestsQuery('c1', 'u1', '2'));
+      const result = await handler.execute(new FindRequestsQuery('c1', 'u1', undefined));
 
-      expect(result.nextPage).toBeNull();
-      expect(valuesOf(1)).toEqual(['c1', 5, 5]);
+      expect(result.items.map((item) => item.id)).toEqual(['a1', 'a2', 'a3', 'a4', 'a5']);
+      expect(decodeCursor(result.nextCursor ?? '')).toEqual({ at: at.toISOString(), id: 'a5' });
     });
 
-    it.each(['abc', '0', '-3'])('falls back to page 1 for page=%s', async (page) => {
-      prisma.$queryRaw
-        .mockResolvedValueOnce([{ hostId: 'u1' }])
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([{ total: 0n }]);
+    it('continues after the cursor', async () => {
+      answer([], 7n);
 
-      await handler.execute(new FindRequestsQuery('c1', 'u1', page));
+      await handler.execute(new FindRequestsQuery('c1', 'u1', encodeCursor(at, 'a5')));
 
-      expect(valuesOf(1)).toEqual(['c1', 5, 0]);
+      expect(valuesOf(1)).toEqual(['c1', at.toISOString(), at.toISOString(), 'a5', 6]);
+    });
+
+    it('refuses a broken cursor without asking the database', async () => {
+      await expect(handler.execute(new FindRequestsQuery('c1', 'u1', '2'))).rejects.toThrow(BadRequestException);
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
     });
   });
 });

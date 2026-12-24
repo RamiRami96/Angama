@@ -75,7 +75,7 @@ describe('API documentation (e2e)', () => {
   it('documents the filters of the club list as query parameters', () => {
     const list = (doc.paths['/v1/clubs'] as { get: { parameters: { name: string; in: string }[] } }).get;
 
-    expect(list.parameters.map((p) => p.name)).toEqual(expect.arrayContaining(['search', 'online', 'week', 'freeSeats', 'language', 'date', 'type']));
+    expect(list.parameters.map((p) => p.name)).toEqual(expect.arrayContaining(['search', 'online', 'week', 'freeSeats', 'language', 'date', 'type', 'cursor']));
   });
 
   it('keeps the strict content policy on the API but relaxes it on the docs page', async () => {

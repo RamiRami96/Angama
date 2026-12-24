@@ -57,7 +57,9 @@ export type AppNotification = {
 
 export type Notifications = { items: AppNotification[]; unread: number };
 
-export type Page<T> = { items: T[]; nextPage: number | null; total: number };
+export type CursorPage<T> = { items: T[]; nextCursor: string | null };
+
+export type Page<T> = CursorPage<T> & { total: number };
 
 export type AuthResponse = { token: string; user: User };
 export type LoginInput = { email: string; password: string };

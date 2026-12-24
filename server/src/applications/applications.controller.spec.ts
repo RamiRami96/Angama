@@ -42,11 +42,11 @@ describe('ApplicationsController', () => {
     expect(commandBus.execute).toHaveBeenCalledWith(new ApplyToClubCommand('c1', 'u1', 'hi'));
   });
 
-  it('findRequests sends a FindRequestsQuery with club id, user id and page', async () => {
+  it('findRequests sends a FindRequestsQuery with club id, user id and cursor', async () => {
     queryBus.execute.mockResolvedValue('result');
 
-    await expect(controller.findRequests('c1', '2', req)).resolves.toBe('result');
-    expect(queryBus.execute).toHaveBeenCalledWith(new FindRequestsQuery('c1', 'u1', '2'));
+    await expect(controller.findRequests('c1', 'next', req)).resolves.toBe('result');
+    expect(queryBus.execute).toHaveBeenCalledWith(new FindRequestsQuery('c1', 'u1', 'next'));
   });
 
   it('review sends a ReviewRequestCommand with request id, user id and status', async () => {

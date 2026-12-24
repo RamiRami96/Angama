@@ -1,10 +1,10 @@
 import { api } from './client';
 import { buildQuery } from './query';
-import type { Club, ClubFilters, CreateClubInput } from './types';
+import type { Club, ClubFilters, CreateClubInput, CursorPage } from './types';
 
-export function getClubs(filters: ClubFilters): Promise<Club[]> {
+export function getClubs(filters: ClubFilters, cursor?: string): Promise<CursorPage<Club>> {
   const { q, ...rest } = filters;
-  return api.get(`/clubs${buildQuery({ ...rest, search: q })}`);
+  return api.get(`/clubs${buildQuery({ ...rest, search: q, cursor })}`);
 }
 
 export const getClub = (id: string): Promise<Club> => api.get(`/clubs/${id}`);

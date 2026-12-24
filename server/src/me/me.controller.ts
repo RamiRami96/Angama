@@ -56,10 +56,11 @@ export class MeController {
 
     @Get('going')
     @ApiOperation({ summary: 'List clubs you are approved for', description: 'Ordered by start time, 5 per page.' })
-    @ApiQuery({ name: 'page', required: false, example: 1, description: 'Page number, starting at 1' })
+    @ApiQuery({ name: 'cursor', required: false, description: 'nextCursor of the previous page. Leave it out for the first page' })
     @ApiOkResponse({ type: GoingPageResponse })
-    findGoing(@Query('page') page: string | undefined, @Req() req: { userId: string}) {
-        return this.meService.findGoing(req.userId, page)
+    @ApiBadRequestResponse({ description: 'The cursor is not valid', type: ErrorResponse })
+    findGoing(@Query('cursor') cursor: string | undefined, @Req() req: { userId: string}) {
+        return this.meService.findGoing(req.userId, cursor)
     }
 
     @Get('notifications')
