@@ -19,4 +19,10 @@ export const outboxOldest = new Gauge({
     help: 'Age of the oldest outbox row that no worker has published yet',
 });
 
+export const dbPool = new Gauge({
+    name: 'db_pool_connections',
+    help: 'Database connections of this process (total, idle) and requests that wait for one (waiting)',
+    labelNames: ['state'],
+});
+
 export { register };

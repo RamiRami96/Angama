@@ -3,6 +3,7 @@ import * as Sentry from '@sentry/node';
 import { randomUUID } from 'crypto';
 import type { Response } from 'express';
 import { constraintError } from '../prisma/constraint.js';
+import { isUnavailable } from '../prisma/unavailable.js';
 import type { AppRequest } from './request.model.js';
 
 @Catch()
@@ -49,6 +50,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
             `${req.method} ${path} requestId=${requestId} ${message}`,
             exception instanceof Error ? exception.stack : undefined,
         );
+
+        if (isUnavailable(exception)) {
+            res.setHeader('Retry-After', '1');
+            res.status(HttpStatus.SERVICE_UNAVAILABLE).json({ statusCode: HttpStatus.SERVICE_UNAVAILABLE, message: 'The server is busy, try again', requestId });
+            return;
+        }
 
         res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({ statusCode: HttpStatus.INTERNAL_SERVER_ERROR, message: 'Internal server error', requestId });
     }

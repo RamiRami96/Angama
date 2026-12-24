@@ -3,7 +3,7 @@ import { AppService } from './app.service.js';
 import type { PrismaService } from './prisma/prisma.service.js';
 
 describe('AppController', () => {
-  const prisma = { $queryRaw: vi.fn() };
+  const prisma = { $queryRaw: vi.fn(), pool: { totalCount: 10, idleCount: 0, waitingCount: 3 } };
   let appController: AppController;
 
   beforeEach(() => {
@@ -24,6 +24,16 @@ describe('AppController', () => {
       prisma.$queryRaw.mockResolvedValueOnce([{ age: 42 }]);
 
       await expect(appController.metrics(res as never)).resolves.toContain('outbox_oldest_unpublished_seconds 42');
+    });
+
+    it('shows the connections of the pool and who waits for one', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ age: 0 }]);
+
+      const text = await appController.metrics(res as never);
+
+      expect(text).toContain('db_pool_connections{state="total"} 10');
+      expect(text).toContain('db_pool_connections{state="idle"} 0');
+      expect(text).toContain('db_pool_connections{state="waiting"} 3');
     });
 
     it('still answers when the database does not', async () => {

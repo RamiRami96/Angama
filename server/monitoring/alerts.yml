@@ -19,6 +19,12 @@ groups:
         annotations:
           summary: 95% of requests take longer than 1 second
 
+      - alert: DatabasePoolFull
+        expr: db_pool_connections{state="waiting"} > 0
+        for: 1m
+        annotations:
+          summary: Requests wait for a database connection, look for slow queries before you raise DB_POOL_MAX
+
       - alert: DeadLetters
         expr: rabbitmq_detailed_queue_messages_ready{queue=~".+\\.dead"} > 0
         for: 1m

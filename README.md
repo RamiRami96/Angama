@@ -106,6 +106,22 @@ ANGAMA_DASHBOARDS=$PWD/monitoring/grafana/dashboards GF_PATHS_PROVISIONING=$PWD/
 ```
 Open http://localhost:3001 (`admin`/`admin`), dashboard **Angama API**. Load test, against a test database only (it creates data): `DATABASE_URL=postgresql://.../angama_test THROTTLE_DISABLED=true pnpm start:prod`, then `k6 run load/clubs.js` (20 users, 45 s; fails above 1% errors or p95 300 ms).
 
+### Database connections and timeouts
+Each process (every API server and every worker) has its own pool, set in `src/prisma/prisma.service.ts`. When a limit is reached the answer is `503` with `Retry-After`, and the error is logged.
+
+| Limit | Value | Stops |
+| --- | --- | --- |
+| `DB_POOL_MAX` | 10 | One process taking all connections |
+| wait for a connection | 3 s (2 s for a transaction, Prisma's `maxWait`) | Requests piling up when the pool is full |
+| `DB_STATEMENT_TIMEOUT_MS` | 5000 | Slow queries. The nightly cleanup sets its own, 5 minutes |
+| `lock_timeout` | 3 s | Waiting for a row that someone else holds |
+| `idle_in_transaction_session_timeout` | 10 s | A forgotten transaction that keeps its locks |
+
+- **Pool size:** (servers + workers) × `DB_POOL_MAX` must stay below PostgreSQL's `max_connections` (100 by default), with some left for migrations and `psql`. During a deploy old and new servers run together, so count both.
+- **In a `$transaction` use only `tx`.** `this.prisma` there takes a second connection, and a full pool then waits for itself.
+- **PgBouncer** is needed only when the processes together want too many connections. In transaction mode it does not pass these start settings on: list them in its `ignore_startup_parameters`, and set them, with `timezone`, on the role instead (`ALTER ROLE angama SET statement_timeout = '5s'`). Not tried in this project.
+- `GET /metrics` shows `db_pool_connections` of the API server (`total`, `idle`, `waiting`), and the alert `DatabasePoolFull` fires when requests keep waiting.
+
 ### Migrations without downtime
 Old servers keep running while `prisma migrate deploy` works, so a migration must not break them or lock a table for long.
 - **Expand, switch, contract:** add the new column, fill it, move the code to it, and drop the old one in a **later** deploy. The `applied_at_*` migrations are an example. They replaced `Application.createdAt` with `appliedAt`; in production the last one, `applied_at_contract`, would wait for a later deploy.
