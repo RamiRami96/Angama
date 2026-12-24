@@ -2,13 +2,15 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logge
 import * as Sentry from '@sentry/node';
 import { randomUUID } from 'crypto';
 import type { Response } from 'express';
+import { constraintError } from '../prisma/constraint.js';
 import type { AppRequest } from './request.model.js';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
     private readonly logger = new Logger('Exceptions');
 
-    catch(exception: unknown, host: ArgumentsHost) {
+    catch(error: unknown, host: ArgumentsHost) {
+        const exception = constraintError(error) ?? error;
         const http = host.switchToHttp();
         const res = http.getResponse<Response>();
         const req = http.getRequest<AppRequest>();

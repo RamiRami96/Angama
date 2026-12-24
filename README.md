@@ -74,6 +74,9 @@ Open http://localhost:3000/docs and press **Authorize** with the `token` from lo
 
 Register mails the first token; `GET /v1/me` returns `emailVerified` (changing the email resets it). Nothing is blocked for unverified users. **Mail:** set `SMTP_URL` (for example `smtp://user:pass@smtp.example.com:587`, `smtps://...` for TLS) and optionally `MAIL_FROM` (default `Angama <no-reply@angama.local>`) to send real mail with nodemailer. Without `SMTP_URL` the mail is only written to the server log, so copy the token from there. If sending fails and RabbitMQ is off, the request still succeeds and the error is logged; with RabbitMQ the job is retried.
 
+### Constraint errors
+Do not `SELECT` to check that something is free and then write: another request can take it in between. Write, and let the constraint decide. `src/prisma/constraint.ts` maps constraint names to answers (a taken email is `409`, a deleted user with a token that still works is `401`). A constraint that is not in the list stays a `500`, because it means a bug. When you rename a constraint, change it there too.
+
 ### Delete account
 `DELETE /v1/me` with `{ "password": "..." }` removes the user and, through `ON DELETE CASCADE`, their club with its requests, their own requests, notifications, push tokens and refresh tokens, then the photo in storage. It cannot be undone. A wrong password gives `403` (not `401`, which the app treats as "signed out"). In the app: Edit profile → Delete account. Mails already waiting in the outbox are still sent, and then removed after 7 days.
 

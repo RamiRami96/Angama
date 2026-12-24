@@ -1,5 +1,5 @@
 import { encodeCursor } from '../common/cursor.js';
-import { BadRequestException, ConflictException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import { MeService } from './me.service.js';
 import type { CacheService } from '../cache/cache.service.js';
@@ -44,24 +44,16 @@ describe('MeService', () => {
   describe('update', () => {
     const dto = { name: 'New Name', email: 'NEW@X.io', city: 'Almaty', interests: ['Debate', 'Mafia'] };
 
-    it('throws 409 when another user has the email and changes nothing', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'u2' }]);
+    it('stops and passes the database error on when the email is taken', async () => {
+      const taken = new Error('duplicate key');
+      prisma.$executeRaw.mockRejectedValueOnce(taken);
 
-      await expect(service.update('u1', dto)).rejects.toThrow(ConflictException);
-      expect(prisma.$executeRaw).not.toHaveBeenCalled();
-    });
-
-    it('checks the lowercase email against other users only', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'u1' }]);
-      prisma.$executeRaw.mockResolvedValueOnce(1);
-
-      await service.update('u1', dto);
-
-      expect(valuesOf(0)).toEqual(['new@x.io', 'u1']);
+      await expect(service.update('u1', dto)).rejects.toBe(taken);
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(cache.invalidate).not.toHaveBeenCalled();
     });
 
     it('throws 401 when the user row no longer exists', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([]);
       prisma.$executeRaw.mockResolvedValueOnce(0);
 
       await expect(service.update('u1', dto)).rejects.toThrow(UnauthorizedException);
@@ -70,7 +62,7 @@ describe('MeService', () => {
 
     it('updates the profile, replaces the interests and returns the fresh user', async () => {
       const me = { id: 'u1', name: 'New Name' };
-      prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([me]);
+      prisma.$queryRaw.mockResolvedValueOnce([me]);
       prisma.$executeRaw.mockResolvedValue(1);
 
       await expect(service.update('u1', dto)).resolves.toEqual(me);

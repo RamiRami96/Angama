@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApplicationRow, AvatarFile, MeRow, NotificationRow } from './me.model.js';
 import { UpdateMeDto } from './dto/update-me.dto.js';
@@ -49,12 +49,6 @@ export class MeService {
         const email = dto.email.toLowerCase();
 
         await this.prisma.$transaction(async (tx) => {
-            const taken = await tx.$queryRaw<{ id: string }[]>`
-                SELECT id FROM "User" WHERE email = ${email} AND id != ${userId}
-            `
-
-            if (taken.length) throw new ConflictException('this email already registered');
-
             const updated = await tx.$executeRaw`
                 UPDATE "User"
                 SET name = ${dto.name}, email = ${email}, city = ${dto.city},
