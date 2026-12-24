@@ -8,6 +8,7 @@ describe('AppController', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    prisma.$queryRaw.mockResolvedValue([]);
     appController = new AppController(new AppService(), prisma as unknown as PrismaService);
   });
 
@@ -36,8 +37,17 @@ describe('AppController', () => {
       expect(text).toContain('db_pool_connections{state="waiting"} 3');
     });
 
+    it('shows the oldest transaction and the dead rows of each table', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ age: 0 }]).mockResolvedValueOnce([{ age: 7 }]).mockResolvedValueOnce([{ name: 'Outbox', dead: 12 }]);
+
+      const text = await appController.metrics(res as never);
+
+      expect(text).toContain('db_oldest_transaction_seconds 7');
+      expect(text).toContain('db_dead_rows{table="Outbox"} 12');
+    });
+
     it('still answers when the database does not', async () => {
-      prisma.$queryRaw.mockReturnValueOnce(Promise.reject(new Error('down')));
+      prisma.$queryRaw.mockImplementation(() => Promise.reject(new Error('down')));
 
       await expect(appController.metrics(res as never)).resolves.toContain('outbox_oldest_unpublished_seconds 0');
     });

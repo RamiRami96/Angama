@@ -42,6 +42,17 @@ describe('Metrics (e2e)', () => {
     expect(fresh).toBeLessThan(5);
   });
 
+  it('shows a transaction that stays open, and the tables', async () => {
+    const text = await app.get(PrismaService).$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1`;
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      return metrics();
+    });
+
+    expect(Number(text.match(/^db_oldest_transaction_seconds (\S+)/m)?.[1])).toBeGreaterThan(1);
+    expect(text).toMatch(/^db_dead_rows\{table="Outbox"\} \d+/m);
+  });
+
   it('counts requests by the route pattern, never by the real id', async () => {
     const host = await registerUser(app);
     const club = await createClub(app, host.token);

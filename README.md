@@ -122,6 +122,13 @@ Each process (every API server and every worker) has its own pool, set in `src/p
 - **PgBouncer** is needed only when the processes together want too many connections. In transaction mode it does not pass these start settings on: list them in its `ignore_startup_parameters`, and set them, with `timezone`, on the role instead (`ALTER ROLE angama SET statement_timeout = '5s'`). Not tried in this project.
 - `GET /metrics` shows `db_pool_connections` of the API server (`total`, `idle`, `waiting`), and the alert `DatabasePoolFull` fires when requests keep waiting.
 
+### Dead rows and VACUUM
+`UPDATE` and `DELETE` leave the old row version in the table. Autovacuum removes it, but only when no open transaction could still see it.
+- **Long transactions are the main danger.** Measured with 300,000 published outbox rows: with one old transaction open, `VACUUM` removed nothing, and looking for new rows read 4,526 pages instead of 1. The alert `LongTransaction` fires after 5 minutes (`db_oldest_transaction_seconds`).
+- **`Outbox`** starts autovacuum at 1,000 rows + 1% dead instead of 50 rows + 20%, because every row in it is updated and deleted.
+- `db_dead_rows` shows the dead rows of each table. `VACUUM` lets PostgreSQL use their space again but rarely makes the file smaller. `VACUUM FULL` does, and blocks the table while it works.
+- The metrics see other database users' transactions only if the app's role has `pg_read_all_stats`.
+
 ### Migrations without downtime
 Old servers keep running while `prisma migrate deploy` works, so a migration must not break them or lock a table for long.
 - **Expand, switch, contract:** add the new column, fill it, move the code to it, and drop the old one in a **later** deploy. The `applied_at_*` migrations are an example. They replaced `Application.createdAt` with `appliedAt`; in production the last one, `applied_at_contract`, would wait for a later deploy.

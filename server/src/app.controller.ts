@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { ApiExcludeEndpoint } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { AppService } from './app.service.js';
-import { dbPool, outboxOldest, register } from './metrics/metrics.js';
+import { dbPool, deadRows, oldestTransaction, outboxOldest, register } from './metrics/metrics.js';
 import { PrismaService } from './prisma/prisma.service.js';
 
 @Controller()
@@ -46,6 +46,21 @@ export class AppController {
     `.catch(() => []);
 
     outboxOldest.set(rows[0]?.age ?? 0);
+
+    const transactions = await this.prisma.$queryRaw<{ age: number }[]>`
+      SELECT COALESCE(MAX(EXTRACT(EPOCH FROM NOW() - xact_start)), 0)::float AS age
+      FROM pg_stat_activity
+      WHERE datname = current_database() AND backend_type = 'client backend' AND pid <> pg_backend_pid()
+    `.catch(() => []);
+
+    oldestTransaction.set(transactions[0]?.age ?? 0);
+
+    const tables = await this.prisma.$queryRaw<{ name: string; dead: number }[]>`
+      SELECT relname AS name, n_dead_tup::float AS dead FROM pg_stat_user_tables
+    `.catch(() => []);
+
+    for (const { name, dead } of tables) deadRows.set({ table: name }, dead);
+
     res.type(register.contentType);
 
     return register.metrics();

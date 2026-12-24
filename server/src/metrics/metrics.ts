@@ -25,4 +25,15 @@ export const dbPool = new Gauge({
     labelNames: ['state'],
 });
 
+export const oldestTransaction = new Gauge({
+    name: 'db_oldest_transaction_seconds',
+    help: 'Age of the oldest open transaction in the database. VACUUM cannot remove rows that died after it started',
+});
+
+export const deadRows = new Gauge({
+    name: 'db_dead_rows',
+    help: 'Dead rows that wait for VACUUM, as PostgreSQL estimates them',
+    labelNames: ['table'],
+});
+
 export { register };

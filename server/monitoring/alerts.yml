@@ -25,6 +25,12 @@ groups:
         annotations:
           summary: Requests wait for a database connection, look for slow queries before you raise DB_POOL_MAX
 
+      - alert: LongTransaction
+        expr: db_oldest_transaction_seconds > 300
+        for: 1m
+        annotations:
+          summary: A transaction is open for over 5 minutes and VACUUM cannot clean up, find it in pg_stat_activity
+
       - alert: DeadLetters
         expr: rabbitmq_detailed_queue_messages_ready{queue=~".+\\.dead"} > 0
         for: 1m
