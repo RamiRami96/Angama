@@ -30,12 +30,17 @@ describe('PushService', () => {
     expect(prisma.$executeRaw.mock.calls[0].slice(1)).toEqual(['ExponentPushToken[abc]', 'u1']);
   });
 
-  it('puts the push in the outbox when RabbitMQ is on', async () => {
+  it('puts the push in the outbox, with the given transaction, when RabbitMQ is on', async () => {
     vi.stubEnv('RABBITMQ_URL', 'amqp://localhost');
 
-    await service.send('u1', 'New request', 'Chess');
+    const push = { userId: 'u1', title: 'New request', body: 'Chess' };
+    const tx = { $executeRaw: vi.fn() };
 
-    expect(outbox.add).toHaveBeenCalledWith(PUSH_QUEUE, { userId: 'u1', title: 'New request', body: 'Chess' });
+    await service.queue(push, tx as never);
+    service.sendNow(push);
+
+    expect(outbox.add).toHaveBeenCalledOnce();
+    expect(outbox.add).toHaveBeenCalledWith(PUSH_QUEUE, push, tx);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -43,7 +48,13 @@ describe('PushService', () => {
     prisma.$queryRaw.mockResolvedValueOnce([{ token: 'ExponentPushToken[abc]' }]);
     fetchMock.mockRejectedValueOnce(new Error('offline'));
 
-    await expect(service.send('u1', 'New request', 'Chess')).resolves.toBeUndefined();
+    const push = { userId: 'u1', title: 'New request', body: 'Chess' };
+
+    await service.queue(push, prisma as never);
+    expect(outbox.add).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    expect(() => service.sendNow(push)).not.toThrow();
 
     await vi.waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringContaining('offline')));
   });

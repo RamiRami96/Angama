@@ -8,7 +8,7 @@ import { ReviewRequestHandler } from './review-request.handler.js';
 describe('ReviewRequestHandler', () => {
   const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
   const cache = { remember: vi.fn(), invalidate: vi.fn() };
-  const push = { send: vi.fn() };
+  const push = { queue: vi.fn(), sendNow: vi.fn() };
   let handler: ReviewRequestHandler;
 
   const valuesOf = (call: number) => prisma.$queryRaw.mock.calls[call].slice(1);
@@ -74,7 +74,8 @@ describe('ReviewRequestHandler', () => {
 
       await handler.execute(new ReviewRequestCommand('a1', 'host', 'approved'));
 
-      expect(push.send).toHaveBeenCalledWith('guest', 'You are in', 'Chess');
+      expect(push.queue).toHaveBeenCalledWith({ userId: 'guest', title: 'You are in', body: 'Chess' }, prisma);
+      expect(push.sendNow).toHaveBeenCalledWith({ userId: 'guest', title: 'You are in', body: 'Chess' });
     });
 
     it('sends a "declined" push when the host declines', async () => {
@@ -82,7 +83,8 @@ describe('ReviewRequestHandler', () => {
 
       await handler.execute(new ReviewRequestCommand('a1', 'host', 'declined'));
 
-      expect(push.send).toHaveBeenCalledWith('guest', 'Request declined', 'Chess');
+      expect(push.queue).toHaveBeenCalledWith({ userId: 'guest', title: 'Request declined', body: 'Chess' }, prisma);
+      expect(push.sendNow).toHaveBeenCalledWith({ userId: 'guest', title: 'Request declined', body: 'Chess' });
     });
 
     it('sends no push when the command is refused', async () => {
@@ -90,7 +92,8 @@ describe('ReviewRequestHandler', () => {
 
       await expect(handler.execute(new ReviewRequestCommand('a1', 'host', 'declined'))).rejects.toThrow();
 
-      expect(push.send).not.toHaveBeenCalled();
+      expect(push.queue).not.toHaveBeenCalled();
+      expect(push.sendNow).not.toHaveBeenCalled();
     });
 
     it('invalidates the club list after the request is reviewed', async () => {

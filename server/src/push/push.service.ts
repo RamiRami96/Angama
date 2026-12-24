@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { OutboxService } from '../outbox/outbox.service.js';
+import { Db, OutboxService } from '../outbox/outbox.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 export const PUSH_QUEUE = 'push';
@@ -26,15 +26,14 @@ export class PushService {
         await this.prisma.$executeRaw`DELETE FROM "PushToken" WHERE token = ${token} AND "userId" = ${userId}`
     }
 
-    async send(userId: string, title: string, body: string) {
-        const push = { userId, title, body };
+    async queue(push: Push, db: Db) {
+        if (process.env.RABBITMQ_URL) await this.outbox.add(PUSH_QUEUE, push, db);
+    }
 
-        if (process.env.RABBITMQ_URL) {
-            await this.outbox.add(PUSH_QUEUE, push);
-            return;
-        }
+    sendNow(push: Push) {
+        if (process.env.RABBITMQ_URL) return;
 
-        this.deliver(push).catch((error: Error) => this.logger.error(`Could not send the push to ${userId}: ${error.message || error}`));
+        this.deliver(push).catch((error: Error) => this.logger.error(`Could not send the push to ${push.userId}: ${error.message || error}`));
     }
 
     async deliver({ userId, title, body }: Push) {

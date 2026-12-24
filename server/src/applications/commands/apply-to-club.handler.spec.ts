@@ -10,13 +10,14 @@ describe('ApplyToClubHandler', () => {
   const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
   const cache = { remember: vi.fn(), invalidate: vi.fn() };
   const stream = { emit: vi.fn() };
-  const push = { send: vi.fn() };
+  const push = { queue: vi.fn(), sendNow: vi.fn() };
   let handler: ApplyToClubHandler;
 
   const valuesOf = (call: number) => prisma.$queryRaw.mock.calls[call].slice(1);
 
   beforeEach(() => {
     vi.resetAllMocks();
+    prisma.$transaction.mockImplementation(async (callback) => callback(prisma));
     handler = new ApplyToClubHandler(
       prisma as unknown as PrismaService,
       cache as unknown as CacheService,
@@ -76,7 +77,8 @@ describe('ApplyToClubHandler', () => {
 
       await handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'));
 
-      expect(push.send).toHaveBeenCalledWith('host', 'New request', 'Chess');
+      expect(push.queue).toHaveBeenCalledWith({ userId: 'host', title: 'New request', body: 'Chess' }, prisma);
+      expect(push.sendNow).toHaveBeenCalledWith({ userId: 'host', title: 'New request', body: 'Chess' });
     });
 
     it('sends no push when the application is refused', async () => {
@@ -84,7 +86,8 @@ describe('ApplyToClubHandler', () => {
 
       await expect(handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'))).rejects.toThrow('You already applied');
 
-      expect(push.send).not.toHaveBeenCalled();
+      expect(push.queue).not.toHaveBeenCalled();
+      expect(push.sendNow).not.toHaveBeenCalled();
     });
 
     it('tells the host about the new application', async () => {

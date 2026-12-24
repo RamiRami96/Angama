@@ -113,7 +113,8 @@ worker consumer: queue "mail" → skip ids in "ProcessedMessage" → MailService
    it threw → "mail.retry.1" (10 s) or "mail.retry.2" (30 s), back to "mail" → after 3 attempts "mail.dead"
 ```
 
-- **Outbox:** no user without its mail row, and RabbitMQ down only delays mails.
+- **Outbox:** no user without its mail row, no request or answer without its push row, and RabbitMQ down only delays them.
+- **Deadlocks:** a transaction locks the club before its requests. `retryOnConflict` runs it again (3 attempts) if PostgreSQL still stops it with a deadlock.
 - **Retry:** 3 attempts with a growing delay (`QUEUE_RETRY_DELAY_MS`, default 10 s, then 30 s), then `mail.dead` to inspect.
 - **Idempotency:** finished message ids are saved, repeats skipped. A crash between sending and saving can still send one mail twice.
 - **Dead letters:** `mail.dead` and `push.dead` keep failed messages. Fix the cause, then `pnpm replay mail` (or `push`; needs `pnpm build` and `RABBITMQ_URL`) moves them back for new attempts. In Docker: `docker compose exec worker node scripts/replay-dead.mjs mail`. Prometheus alert `DeadLetters` fires when one is not empty.

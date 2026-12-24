@@ -5,6 +5,7 @@ import { UpdateMeDto } from './dto/update-me.dto.js';
 import { ClubRow } from '../clubs/clubs.model.js';
 import bcrypt from 'bcryptjs';
 import { randomUUID } from 'crypto';
+import { retryOnConflict } from '../prisma/retry.js';
 import { CacheService, CLUBS_CACHE } from '../cache/cache.service.js';
 import { cutPage, decodeCursor } from '../common/cursor.js';
 import { StorageService } from '../storage/storage.service.js';
@@ -88,9 +89,9 @@ export class MeService {
 
         if (!passwordMatches) throw new ForbiddenException('Wrong password');
 
-        const deleted = await this.prisma.$queryRaw<{ avatarUrl: string | null }[]>`
+        const deleted = await retryOnConflict(() => this.prisma.$queryRaw<{ avatarUrl: string | null }[]>`
             DELETE FROM "User" WHERE id = ${userId} RETURNING "avatarUrl"
-        `
+        `)
 
         if (!deleted[0]) throw new UnauthorizedException('Log in first');
 
