@@ -6,6 +6,7 @@ import { CreateClubCommand } from './commands/create-club.command.js';
 import { DeleteClubCommand } from './commands/delete-club.command.js';
 import type { CreateClubDto } from './dto/create-club.dto.js';
 import { FindClubQuery } from './queries/find-club.query.js';
+import { FindClubStatsQuery } from './queries/find-club-stats.query.js';
 import { FindClubsQuery } from './queries/find-clubs.query.js';
 
 describe('ClubsController', () => {
@@ -35,6 +36,13 @@ describe('ClubsController', () => {
 
     await expect(controller.findOne('c1', req)).resolves.toBe('club');
     expect(queryBus.execute).toHaveBeenCalledWith(new FindClubQuery('c1', 'u1'));
+  });
+
+  it('findStats sends a FindClubStatsQuery with the club id and the user id', async () => {
+    queryBus.execute.mockResolvedValue('stats');
+
+    await expect(controller.findStats('c1', req)).resolves.toBe('stats');
+    expect(queryBus.execute).toHaveBeenCalledWith(new FindClubStatsQuery('c1', 'u1'));
   });
 
   it('create sends a CreateClubCommand, then loads the new club with a FindClubQuery', async () => {

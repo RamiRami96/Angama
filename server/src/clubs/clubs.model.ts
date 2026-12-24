@@ -14,3 +14,20 @@ export type ClubsPage = {
     items: ClubListItem[];
     nextCursor: string | null;
 }
+
+export type ClubTotals = {
+    total: number;
+    pending: number;
+    approved: number;
+    declined: number;
+    approvalRate: number | null;
+}
+
+export type ClubWeek = {
+    week: string;
+    applications: number;
+    change: number;
+    runningTotal: number;
+}
+
+export type ClubStats = ClubTotals & { weeks: ClubWeek[] }

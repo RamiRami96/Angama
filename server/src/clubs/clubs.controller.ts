@@ -1,14 +1,15 @@
 import { Body, Controller, Delete, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiCreatedResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiParam, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import { ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiCreatedResponse, ApiForbiddenResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiParam, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { CreateClubCommand } from './commands/create-club.command.js';
 import { DeleteClubCommand } from './commands/delete-club.command.js';
 import { FindClubQuery } from './queries/find-club.query.js';
+import { FindClubStatsQuery } from './queries/find-club-stats.query.js';
 import { FindClubsQuery } from './queries/find-clubs.query.js';
 import { Club } from '../generated/prisma/client.js';
 import { CreateClubDto } from './dto/create-club.dto.js';
 import { ClubFiltersDto } from './dto/club-filters.dto.js';
-import { ClubResponse, ClubsPageResponse, DeletedClubResponse } from './dto/club.response.js';
+import { ClubResponse, ClubsPageResponse, ClubStatsResponse, DeletedClubResponse } from './dto/club.response.js';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { ErrorResponse } from '../common/error.response.js';
 
@@ -38,6 +39,16 @@ export class ClubsController {
     @ApiNotFoundResponse({ description: 'No club with this id', type: ErrorResponse })
     findOne(@Param('id') id: string, @Req() req: { userId: string }) {
         return this.queryBus.execute(new FindClubQuery(id, req.userId))
+    }
+
+    @Get(':id/stats')
+    @ApiOperation({ summary: 'Get the statistics of your club', description: 'Host only. Withdrawn applications and members who left are not counted, because they are deleted.' })
+    @ApiParam({ name: 'id', description: 'Club id' })
+    @ApiOkResponse({ type: ClubStatsResponse })
+    @ApiForbiddenResponse({ description: 'You are not the host of this club', type: ErrorResponse })
+    @ApiNotFoundResponse({ description: 'No club with this id', type: ErrorResponse })
+    findStats(@Param('id') id: string, @Req() req: { userId: string }) {
+        return this.queryBus.execute(new FindClubStatsQuery(id, req.userId))
     }
 
     @Post()
