@@ -73,7 +73,7 @@ model Application {
   reviewedAt DateTime?
 
   @@unique([userId, clubId])
-  @@index([clubId, status])
+  @@index([clubId, status, createdAt])
   @@index([userId, status])
 }
 
@@ -121,8 +121,6 @@ model Outbox {
   createdAt   DateTime  @default(now())
   publishedAt DateTime?
   traceparent String?
-
-  @@index([createdAt])
 }
 
 model ProcessedMessage {

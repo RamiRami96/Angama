@@ -12,7 +12,7 @@ export class FindClubHandler implements IQueryHandler<FindClubQuery> {
         const rows = await this.prisma.$queryRaw<ClubRow[]>`
             SELECT c.id, c.type, c.title, c.description, c."startsAt", c."durationMin",
                 c.place, c.language, c.level, c."seatsTotal",
-                CAST(COUNT(a.id) AS integer) AS "seatsTaken",
+                CAST(COUNT(a."clubId") AS integer) AS "seatsTaken",
                 ARRAY(SELECT i.name FROM "_ClubToInterest" ci
                     JOIN "Interest" i ON i.id = ci."B"
                     WHERE ci."A" = c.id ORDER BY i.name) AS interests,

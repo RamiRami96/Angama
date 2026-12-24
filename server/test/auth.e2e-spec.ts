@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { PrismaService } from '../src/prisma/prisma.service.js';
 import { authHeader, closeTestApp, createTestApp, registerUser, resetDb } from './helpers.js';
 
 describe('Auth (e2e)', () => {
@@ -24,6 +25,15 @@ describe('Auth (e2e)', () => {
       .post('/v1/auth/register')
       .send({ name: 'Other', email: email.toUpperCase(), password: 'password123', interests: ['English'] })
       .expect(409);
+  });
+
+  it('refuses the same email in another letter case in the database itself', async () => {
+    const { email } = await registerUser(app);
+
+    await expect(app.get(PrismaService).$executeRaw`
+      INSERT INTO "User" (id, name, email, "passwordHash")
+      VALUES (gen_random_uuid(), 'Other', ${email.toUpperCase()}, 'x')
+    `).rejects.toThrow(/lower\(email\)|User_email_lower_key/);
   });
 
   it('rejects an invalid body with 400', async () => {

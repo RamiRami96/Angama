@@ -53,12 +53,12 @@ describe('FindClubsHandler', () => {
       expect(firstCallValues()).toContain('u1');
     });
 
-    it('passes empty filters as null so COALESCE ignores them', async () => {
+    it('passes empty filters as null so the query ignores them', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([]);
 
       await handler.execute(new FindClubsQuery({} as ClubFiltersDto, 'u1'));
 
-      expect(firstCallValues()).toEqual(['u1', 'u1', null, null, null, '%%', false, false, false]);
+      expect(firstCallValues()).toEqual(['u1', 'u1', null, null, null, null, null, '%%', false, false, false]);
     });
 
     it('passes the filters through', async () => {
@@ -66,7 +66,7 @@ describe('FindClubsHandler', () => {
 
       await handler.execute(new FindClubsQuery({ type: 'game', language: 'German', date: '2026-12-20', online: 'true', week: 'true', freeSeats: 'true' }, 'u1'));
 
-      expect(firstCallValues()).toEqual(['u1', 'u1', 'game', 'German', '2026-12-20', '%%', true, true, true]);
+      expect(firstCallValues()).toEqual(['u1', 'u1', 'game', 'German', '2026-12-20', '2026-12-20', '2026-12-20', '%%', true, true, true]);
     });
 
     it('turns on only the online filter when only online is sent', async () => {
@@ -74,7 +74,7 @@ describe('FindClubsHandler', () => {
 
       await handler.execute(new FindClubsQuery({ online: 'true' }, 'u1'));
 
-      expect(firstCallValues().slice(6)).toEqual([true, false, false]);
+      expect(firstCallValues().slice(8)).toEqual([true, false, false]);
     });
 
     it('turns on only the week filter when only week is sent', async () => {
@@ -82,7 +82,7 @@ describe('FindClubsHandler', () => {
 
       await handler.execute(new FindClubsQuery({ week: 'true' }, 'u1'));
 
-      expect(firstCallValues().slice(6)).toEqual([false, true, false]);
+      expect(firstCallValues().slice(8)).toEqual([false, true, false]);
     });
 
     it('trims the search text and wraps it in %', async () => {

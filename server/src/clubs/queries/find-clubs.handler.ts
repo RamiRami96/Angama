@@ -29,7 +29,7 @@ export class FindClubsHandler implements IQueryHandler<FindClubsQuery> {
         const rows = await this.prisma.$queryRaw<ClubRow[]>`
             SELECT c.id, c.type, c.title, c.description, c."startsAt", c."durationMin",
                 c.place, c.language, c.level, c."seatsTotal",
-                CAST(COUNT(a.id) AS integer) AS "seatsTaken",
+                CAST(COUNT(a."clubId") AS integer) AS "seatsTaken",
                 ARRAY(Select i.name FROM "_ClubToInterest" ci
                     JOIN "Interest" i ON i.id = ci."B"
                     WHERE ci."A" = c.id ORDER BY i.name) AS interests,
@@ -46,12 +46,13 @@ export class FindClubsHandler implements IQueryHandler<FindClubsQuery> {
             LEFT JOIN "Application" a ON a."clubId" = c.id AND a.status = 'approved'
             WHERE c.type = COALESCE(${type}, c.type)
                 AND c.language = COALESCE(${language}, c.language)
-                AND DATE(c."startsAt") = COALESCE(${date}, DATE(c."startsAt"))
+                AND (${date}::date IS NULL
+                    OR (c."startsAt" >= ${date}::date AND c."startsAt" < ${date}::date + 1))
                 AND (c.title || ' ' || c.place || ' ' || u.name) ILIKE ${search}
                 AND (NOT ${online} OR c.place = 'Online')
                 AND (NOT ${week} OR c."startsAt" BETWEEN NOW() and NOW() + INTERVAL '7 days')
             GROUP BY c.id, u.id
-            HAVING NOT ${freeSeats} OR COUNT(a.id) < c."seatsTotal"
+            HAVING NOT ${freeSeats} OR COUNT(a."clubId") < c."seatsTotal"
             ORDER BY c."startsAt"
         `
 

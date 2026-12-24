@@ -64,6 +64,31 @@ describe('Clubs and applications (e2e)', () => {
     });
   });
 
+  describe('filtering by date', () => {
+    it('includes the whole day, from midnight up to the next midnight', async () => {
+      const times = {
+        before: '2030-01-14T23:59:59.999Z',
+        start: '2030-01-15T00:00:00.000Z',
+        end: '2030-01-15T23:59:59.999Z',
+        after: '2030-01-16T00:00:00.000Z',
+      };
+      let token = '';
+
+      for (const [title, startsAt] of Object.entries(times)) {
+        ({ token } = await registerUser(app));
+        await createClub(app, token, { title, startsAt });
+      }
+
+      const titles = async (path: string) => {
+        const res = await request(app.getHttpServer()).get(path).set(authHeader(token)).expect(HttpStatus.OK);
+        return (res.body as { title: string }[]).map((club) => club.title);
+      };
+
+      expect(await titles('/v1/clubs?date=2030-01-15')).toEqual(['start', 'end']);
+      expect(await titles('/v1/clubs')).toEqual(['before', 'start', 'end', 'after']);
+    });
+  });
+
   describe('applying', () => {
     it('creates a pending application', async () => {
       const host = await registerUser(app);
