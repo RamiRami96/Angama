@@ -6,7 +6,7 @@ import { PrismaClient } from '../generated/prisma/client.js';
 export class PrismaService extends PrismaClient implements OnApplicationShutdown {
     constructor() {
         super({
-            adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+            adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, options: '-c timezone=UTC' }),
         })
     }
 

@@ -86,7 +86,7 @@ describe('Keyset pagination (e2e)', () => {
     await addUsers(7);
     // The same time for everyone: the hardest case for the order.
     await prisma.$executeRaw`
-      INSERT INTO "Application" (id, "userId", "clubId", message, "createdAt")
+      INSERT INTO "Application" (id, "userId", "clubId", message, "appliedAt")
       SELECT 'request-' || n, 'user-' || n, ${club.id}, 'hi', '2026-01-01' FROM generate_series(1, 7) n
     `;
     const path = `/v1/clubs/${club.id}/requests`;

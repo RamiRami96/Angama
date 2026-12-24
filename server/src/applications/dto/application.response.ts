@@ -6,7 +6,7 @@ export class ApplicationResponse {
     @ApiProperty() clubId!: string;
     @ApiProperty({ example: 'Please let me in' }) message!: string;
     @ApiProperty({ enum: ['pending', 'approved', 'declined'] }) status!: string;
-    @ApiProperty({ format: 'date-time' }) createdAt!: string;
+    @ApiProperty({ format: 'date-time' }) appliedAt!: string;
     @ApiProperty({ type: String, format: 'date-time', nullable: true }) reviewedAt!: string | null;
 }
 

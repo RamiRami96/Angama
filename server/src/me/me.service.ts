@@ -136,7 +136,7 @@ export class MeService {
             JOIN "Club" c ON c.id = a."clubId"
             JOIN "User" u ON u.id = c."hostId"
             WHERE a."userId" = ${userId}
-            ORDER BY a."createdAt" DESC
+            ORDER BY a."appliedAt" DESC
         `
 
         return rows.map(({ applicationId, status, message, organizerId, organizerName, ...club }) => ({

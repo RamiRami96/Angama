@@ -28,9 +28,9 @@ describe('Club statistics (e2e)', () => {
       SELECT ${prefix} || n, 'Guest', ${prefix} || n || '@test.dev', 'x' FROM generate_series(1, ${count}::int) n
     `;
     await prisma.$executeRaw`
-      INSERT INTO "Application" (id, "userId", "clubId", message, status, "createdAt")
+      INSERT INTO "Application" (id, "userId", "clubId", message, status, "appliedAt")
       SELECT gen_random_uuid(), ${prefix} || n, ${clubId}, 'hi', ${status}::"ApplicationStatus",
-        date_trunc('week', NOW() AT TIME ZONE 'UTC') - ${weeksAgo}::int * INTERVAL '1 week'
+        date_trunc('week', NOW(), 'UTC') - ${weeksAgo}::int * INTERVAL '1 week'
       FROM generate_series(1, ${count}::int) n
     `;
   };

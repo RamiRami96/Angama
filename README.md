@@ -106,6 +106,14 @@ ANGAMA_DASHBOARDS=$PWD/monitoring/grafana/dashboards GF_PATHS_PROVISIONING=$PWD/
 ```
 Open http://localhost:3001 (`admin`/`admin`), dashboard **Angama API**. Load test, against a test database only (it creates data): `DATABASE_URL=postgresql://.../angama_test THROTTLE_DISABLED=true pnpm start:prod`, then `k6 run load/clubs.js` (20 users, 45 s; fails above 1% errors or p95 300 ms).
 
+### Migrations without downtime
+Old servers keep running while `prisma migrate deploy` works, so a migration must not break them or lock a table for long.
+- **Expand, switch, contract:** add the new column, fill it, move the code to it, and drop the old one in a **later** deploy. The `applied_at_*` migrations are an example. They replaced `Application.createdAt` with `appliedAt`; in production the last one, `applied_at_contract`, would wait for a later deploy.
+- **Locks:** start with `SET LOCAL lock_timeout = '5s'`. Add a `CHECK` or foreign key as `NOT VALID`, and `VALIDATE` it in the next file.
+- **`CREATE INDEX CONCURRENTLY`** and a `DO` block with `COMMIT` must be the only statement in their file.
+- **If one fails,** fix the cause, run `prisma migrate resolve --rolled-back <name>`, then deploy again. A failed `CONCURRENTLY` leaves an invalid index: drop it first.
+- **Time:** use `TIMESTAMPTZ` for new columns (`@db.Timestamptz(3)`). The app's sessions run in UTC, so `CURRENT_TIMESTAMP` is right in the old `TIMESTAMP` columns too.
+
 ### Docker
 `docker compose up --build` starts: `db` (PostgreSQL 17, volume `pgdata`, not published), `redis`, `rabbitmq`, `migrate` (runs `prisma migrate deploy` once), `server` (port 3000, avatars in the `uploads` volume) and `worker` (see below, no port). `docker compose down` keeps data, add `-v` to delete it. `server/.env` is passed in and needs `JWT_SECRET`; its `DATABASE_URL`, `REDIS_URL`, `RABBITMQ_URL` and `PORT` are overridden. The compose password `angama` is for development only. **Not run with a real Docker yet**: only the steps (install with the Dockerfile's pnpm and the lockfile, `prisma generate`, build, migrate, start) were run on the host.
 

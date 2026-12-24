@@ -75,11 +75,11 @@ model Application {
   club       Club              @relation(fields: [clubId], references: [id], onDelete: Cascade)
   message    String
   status     ApplicationStatus @default(pending)
-  createdAt  DateTime          @default(now())
+  appliedAt  DateTime          @default(now()) @db.Timestamptz(3)
   reviewedAt DateTime?
 
   @@unique([userId, clubId])
-  @@index([clubId, status, createdAt])
+  @@index([clubId, status, appliedAt])
   @@index([userId, status])
 }
 

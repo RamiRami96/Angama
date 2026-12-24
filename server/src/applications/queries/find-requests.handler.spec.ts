@@ -17,7 +17,7 @@ describe('FindRequestsHandler', () => {
 
   describe('execute', () => {
     const at = new Date('2030-01-15T18:00:00.000Z');
-    const row = { id: 'a1', clubId: 'c1', message: 'hi', userId: 'u2', userName: 'Gina', interests: ['English'], createdAt: at };
+    const row = { id: 'a1', clubId: 'c1', message: 'hi', userId: 'u2', userName: 'Gina', interests: ['English'], appliedAt: at };
     const nested = [
       { id: 'a1', clubId: 'c1', message: 'hi', user: { id: 'u2', name: 'Gina', interests: ['English'] } },
     ];

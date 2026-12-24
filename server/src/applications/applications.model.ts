@@ -5,11 +5,11 @@ export type RequestRow = {
     userId: string;
     userName: string;
     interests: string[];
-    createdAt: Date;
+    appliedAt: Date;
 }
 
 export type RequestsPage = {
-    items: (Omit<RequestRow, 'userId' | 'userName' | 'interests' | 'createdAt'> & {
+    items: (Omit<RequestRow, 'userId' | 'userName' | 'interests' | 'appliedAt'> & {
         user: { id: string; name: string; interests: string[] };
     })[];
     nextCursor: string | null;

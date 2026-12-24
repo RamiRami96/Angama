@@ -36,7 +36,7 @@ export class FindClubStatsHandler implements IQueryHandler<FindClubStatsQuery> {
 
             const weeks = await tx.$queryRaw<ClubWeek[]>`
                 WITH weekly AS (
-                    SELECT date_trunc('week', "createdAt") AS week, COUNT(*)::int AS applications
+                    SELECT date_trunc('week', "appliedAt" AT TIME ZONE 'UTC') AS week, COUNT(*)::int AS applications
                     FROM "Application"
                     WHERE "clubId" = ${id}
                     GROUP BY 1
