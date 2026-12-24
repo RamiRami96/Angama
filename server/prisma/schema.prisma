@@ -58,7 +58,13 @@ model Club {
   interests    Interest[]
   applications Application[]
 
+  // For search only, filled by PostgreSQL (see the club_search migration)
+  searchText   String                   @default("") @ignore
+  searchVector Unsupported("tsvector")? @default(dbgenerated("to_tsvector('english'::regconfig, ((title || ' '::text) || description))"))
+
   @@index([startsAt])
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([searchVector], type: Gin)
 }
 
 model Application {

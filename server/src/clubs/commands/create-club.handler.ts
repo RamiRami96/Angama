@@ -1,7 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { CacheService, CLUBS_CACHE } from '../../cache/cache.service.js';
-import type { Club } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { CreateClubCommand } from './create-club.command.js';
 
@@ -14,13 +13,13 @@ export class CreateClubHandler implements ICommandHandler<CreateClubCommand> {
 
     async execute({ userId, dto }: CreateClubCommand): Promise<string> {
         const clubId = await this.prisma.$transaction(async (tx) => {
-            const rows = await tx.$queryRaw<Club[]>`
+            const rows = await tx.$queryRaw<{ id: string }[]>`
                 INSERT INTO "Club" 
                     (id, "hostId", type, title, description, "startsAt", "durationMin", place, language, "seatsTotal")
                 VALUES
                     (gen_random_uuid(), ${userId}, ${dto.type}, ${dto.title}, ${dto.description}, ${new Date(dto.startsAt)}, ${dto.durationMin}, ${dto.place}, ${dto.language}, ${dto.seatsTotal})
                 ON CONFLICT ("hostId") DO NOTHING
-                RETURNING *
+                RETURNING id
             `
 
             const row = rows[0];

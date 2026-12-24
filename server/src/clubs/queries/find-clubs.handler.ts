@@ -27,7 +27,7 @@ export class FindClubsHandler implements IQueryHandler<FindClubsQuery> {
         const online = filters.online === 'true';
         const week = filters.week === 'true';
 
-        const text = filters.search?.trim();
+        const text = filters.search?.trim() || null;
         const search = text ? `%${text.replace(/[\\%_]/g, '\\$&')}%` : null;
 
         const rows = await this.prisma.$queryRaw<ClubRow[]>`
@@ -56,7 +56,9 @@ export class FindClubsHandler implements IQueryHandler<FindClubsQuery> {
                 AND (${language}::text IS NULL OR c.language = ${language})
                 AND (${date}::date IS NULL
                     OR (c."startsAt" >= ${date}::date AND c."startsAt" < ${date}::date + 1))
-                AND (${search}::text IS NULL OR (c.title || ' ' || c.place || ' ' || u.name) ILIKE ${search})
+                AND (${search}::text IS NULL
+                    OR c."searchText" ILIKE ${search}
+                    OR c."searchVector" @@ websearch_to_tsquery('english', ${text}))
                 AND (NOT ${online} OR c.place = 'Online')
                 AND (NOT ${week} OR c."startsAt" <= (NOW() AT TIME ZONE 'UTC') + INTERVAL '7 days')
                 AND (NOT ${freeSeats} OR s."seatsTaken" < c."seatsTotal")

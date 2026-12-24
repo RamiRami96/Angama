@@ -59,7 +59,7 @@ describe('FindClubsHandler', () => {
 
       await handler.execute(new FindClubsQuery({} as ClubFiltersDto, 'u1'));
 
-      expect(firstCallValues()).toEqual(['u1', 'u1', null, null, null, null, null, null, null, null, null, false, false, false, null, null, null, 21]);
+      expect(firstCallValues()).toEqual(['u1', 'u1', null, null, null, null, null, null, null, null, null, null, false, false, false, null, null, null, 21]);
     });
 
     it('passes the filters through', async () => {
@@ -67,7 +67,7 @@ describe('FindClubsHandler', () => {
 
       await handler.execute(new FindClubsQuery({ type: 'game', language: 'German', date: '2026-12-20', online: 'true', week: 'true', freeSeats: 'true' }, 'u1'));
 
-      expect(firstCallValues()).toEqual(['u1', 'u1', 'game', 'game', 'German', 'German', '2026-12-20', '2026-12-20', '2026-12-20', null, null, true, true, true, null, null, null, 21]);
+      expect(firstCallValues()).toEqual(['u1', 'u1', 'game', 'game', 'German', 'German', '2026-12-20', '2026-12-20', '2026-12-20', null, null, null, true, true, true, null, null, null, 21]);
     });
 
     it('turns on only the online filter when only online is sent', async () => {
@@ -75,7 +75,7 @@ describe('FindClubsHandler', () => {
 
       await handler.execute(new FindClubsQuery({ online: 'true' }, 'u1'));
 
-      expect(firstCallValues().slice(11, 14)).toEqual([true, false, false]);
+      expect(firstCallValues().slice(12, 15)).toEqual([true, false, false]);
     });
 
     it('turns on only the week filter when only week is sent', async () => {
@@ -83,7 +83,7 @@ describe('FindClubsHandler', () => {
 
       await handler.execute(new FindClubsQuery({ week: 'true' }, 'u1'));
 
-      expect(firstCallValues().slice(11, 14)).toEqual([false, true, false]);
+      expect(firstCallValues().slice(12, 15)).toEqual([false, true, false]);
     });
 
     it('shows 20 clubs and points at the last one when there are more', async () => {
@@ -102,7 +102,7 @@ describe('FindClubsHandler', () => {
 
       await handler.execute(new FindClubsQuery({ cursor: encodeCursor(startsAt, 'c20') }, 'u1'));
 
-      expect(firstCallValues().slice(14)).toEqual([startsAt.toISOString(), startsAt.toISOString(), 'c20', 21]);
+      expect(firstCallValues().slice(15)).toEqual([startsAt.toISOString(), startsAt.toISOString(), 'c20', 21]);
     });
 
     it('trims the search text and wraps it in %', async () => {
@@ -111,6 +111,7 @@ describe('FindClubsHandler', () => {
       await handler.execute(new FindClubsQuery({ search: '  zebra ' }, 'u1'));
 
       expect(firstCallValues()).toContain('%zebra%');
+      expect(firstCallValues()).toContain('zebra');
     });
 
     it('escapes %, _ and \\ so they are searched literally', async () => {

@@ -16,7 +16,8 @@ export class DeleteClubHandler implements ICommandHandler<DeleteClubCommand> {
         const rows = await this.prisma.$queryRaw<Club[]>`
             DELETE FROM "Club"
             WHERE "hostId" = ${userId} AND id = ${clubId}
-            RETURNING *
+            RETURNING id, "hostId", type, title, description, "startsAt", "durationMin",
+                place, language, level, "seatsTotal", "createdAt"
         `
 
         const club = rows[0];

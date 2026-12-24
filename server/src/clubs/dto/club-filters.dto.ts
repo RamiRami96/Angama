@@ -6,7 +6,7 @@ export class ClubFiltersDto {
     @IsOptional() @IsIn(['speaking', 'game'])
     type?: 'speaking' | 'game';
 
-    @ApiPropertyOptional({ description: 'Searches the title, the place and the organizer name' })
+    @ApiPropertyOptional({ description: 'Finds any part of the title, the place or the organizer name, and whole English words (in any form) of the title and the description' })
     @IsOptional() @IsString()
     search?: string;
 
