@@ -1,6 +1,6 @@
 import { encodeCursor } from '../common/cursor.js';
 import { BadRequestException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
 import { MeService } from './me.service.js';
 import type { CacheService } from '../cache/cache.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';

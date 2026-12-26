@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { JwtService } from '@nestjs/jwt';
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'crypto';
 import type { RegisterDto } from './dto/register.dto.js';
 import { User } from '../generated/prisma/client.js';

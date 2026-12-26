@@ -3,7 +3,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { ApplicationRow, AvatarFile, MeRow, NotificationRow } from './me.model.js';
 import { UpdateMeDto } from './dto/update-me.dto.js';
 import { ClubRow } from '../clubs/clubs.model.js';
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
 import { randomUUID } from 'crypto';
 import { retryOnConflict } from '../prisma/retry.js';
 import { CacheService, CLUBS_CACHE } from '../cache/cache.service.js';

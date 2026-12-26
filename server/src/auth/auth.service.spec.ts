@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, UnauthorizedException } from '@nestjs/common';
 import type { JwtService } from '@nestjs/jwt';
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
+import { performance } from 'node:perf_hooks';
 import { AuthService } from './auth.service.js';
 import type { MailService } from '../mail/mail.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -194,6 +195,16 @@ describe('AuthService', () => {
       expect(jwt.signAsync).toHaveBeenCalledWith({ sub: 'u1' });
       expect(result.user).not.toHaveProperty('passwordHash');
       expect(result.user).toMatchObject({ id: 'u1', role: 'user', hostedClubId: null });
+    });
+
+    it('checks a password hash made before the change from bcryptjs, and leaves the event loop free for other requests', async () => {
+      const madeByBcryptjs = '$2b$10$AyDSXqTFBBDMzT9Qt7xinOwZiGiWis24QDRHYc/DLJYkOB1Q7gQ.W';
+      prisma.$queryRaw.mockResolvedValue([{ ...row, passwordHash: madeByBcryptjs }]);
+      const before = performance.eventLoopUtilization();
+
+      await Promise.all(Array.from({ length: 4 }, () => service.login({ email: 'mira@x.io', password: 'password123' })));
+
+      expect(performance.eventLoopUtilization(before).utilization).toBeLessThan(0.5);
     });
 
     it('gives role "organizer" to a user who hosts a club', async () => {
