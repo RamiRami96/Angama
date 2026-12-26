@@ -3,6 +3,7 @@ import { ChannelModel, ConfirmChannel, connect } from 'amqplib';
 
 const MAX_ATTEMPTS = 3;
 const RECONNECT_MS = 3000;
+const PREFETCH = 10; // jobs one worker takes from a queue at a time, the rest wait for other workers
 
 type Handler = (message: any) => Promise<void>;
 
@@ -65,6 +66,7 @@ export class QueueService implements OnApplicationShutdown {
         }
         await channel.assertQueue(queue, { durable: true, deadLetterExchange: '', deadLetterRoutingKey: `${queue}.dead` });
 
+        await channel.prefetch(PREFETCH);
         await channel.consume(queue, async (message) => {
             if (!message) return;
 

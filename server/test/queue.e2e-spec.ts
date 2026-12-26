@@ -110,6 +110,23 @@ describe('RabbitMQ queue (needs RabbitMQ on localhost:5672)', () => {
     expect(await deadMessages()).toEqual([]);
   });
 
+  it('leaves work for a second worker when the first one is busy', async () => {
+    const busy = vi.fn(() => new Promise<void>(() => undefined)); // never finishes
+    const second = vi.fn(async () => undefined);
+    const secondWorker = new QueueService();
+    await service.consume(queue, busy);
+
+    try {
+      for (let n = 1; n <= 15; n++) await service.publish(queue, { n });
+      await secondWorker.consume(queue, second);
+
+      await vi.waitFor(() => expect(second).toHaveBeenCalledTimes(5));
+      expect(busy).toHaveBeenCalledTimes(10);
+    } finally {
+      await secondWorker.onApplicationShutdown();
+    }
+  });
+
   it('starts consuming again after the connection drops', async () => {
     const handler = vi.fn(async () => undefined);
     await service.consume(queue, handler);
