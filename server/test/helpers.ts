@@ -1,7 +1,9 @@
 import { HttpStatus, INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { Redis } from 'ioredis';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
+import { CacheService, CLUBS_CACHE } from '../src/cache/cache.service.js';
 import { MailService } from '../src/mail/mail.service.js';
 import { StorageService } from '../src/storage/storage.service.js';
 import { setupApp } from '../src/app.setup.js';
@@ -39,6 +41,16 @@ export async function closeTestApp(app: INestApplication) {
 
 export async function resetDb(app: INestApplication) {
   await app.get(PrismaService).$executeRaw`TRUNCATE "Application", "Club", "User" CASCADE`;
+  await app.get(CacheService).invalidate(CLUBS_CACHE); // all users share the cached list, so it would outlive the test
+}
+
+// Rate limits live in Redis, so they outlive the app that counted them.
+export async function resetRateLimits() {
+  const redis = new Redis(process.env.REDIS_URL as string);
+  const keys = await redis.keys('throttle:*');
+
+  if (keys.length) await redis.del(keys);
+  redis.disconnect();
 }
 
 export const authHeader = (token: string) => ({ Authorization: `Bearer ${token}` });

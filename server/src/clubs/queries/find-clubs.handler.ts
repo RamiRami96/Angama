@@ -2,7 +2,7 @@ import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 import { CacheService, CLUBS_CACHE } from '../../cache/cache.service.js';
 import { cutPage, decodeCursor } from '../../common/cursor.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import type { ClubRow, ClubsPage } from '../clubs.model.js';
+import type { ClubRow, ClubsPage, SharedClubsPage } from '../clubs.model.js';
 import type { ClubFiltersDto } from '../dto/club-filters.dto.js';
 import { FindClubsQuery } from './find-clubs.query.js';
 
@@ -13,11 +13,28 @@ export class FindClubsHandler implements IQueryHandler<FindClubsQuery> {
         private readonly cache: CacheService,
     ) {}
 
-    execute({ filters, userId }: FindClubsQuery) {
-        return this.cache.remember(CLUBS_CACHE, `${userId}:${JSON.stringify(filters)}`, 30, () => this.queryList(filters, userId));
+    // The clubs are the same for everyone, so all users share them in Redis. Only myStatus is asked for each user.
+    async execute({ filters, userId }: FindClubsQuery): Promise<ClubsPage> {
+        const { items, nextCursor } = await this.cache.remember(CLUBS_CACHE, JSON.stringify(filters), 30, () => this.queryList(filters));
+
+        if (!items.length) return { items: [], nextCursor };
+
+        const rows = await this.prisma.$queryRaw<{ clubId: string; status: string }[]>`
+            SELECT "clubId", CAST(status AS text) AS status FROM "Application"
+            WHERE "userId" = ${userId} AND "clubId" = ANY(${items.map((club) => club.id)})
+        `
+        const statuses = new Map(rows.map(({ clubId, status }) => [clubId, status]));
+
+        return {
+            items: items.map((club) => ({
+                ...club,
+                myStatus: club.organizer.id === userId ? 'host' : statuses.get(club.id) ?? 'none',
+            })),
+            nextCursor,
+        };
     }
 
-    private async queryList(filters: ClubFiltersDto, userId: string): Promise<ClubsPage> {
+    private async queryList(filters: ClubFiltersDto): Promise<SharedClubsPage> {
         const pageSize = 20;
         const after = decodeCursor(filters.cursor);
         const type = filters.type ?? null;
@@ -30,7 +47,7 @@ export class FindClubsHandler implements IQueryHandler<FindClubsQuery> {
         const text = filters.search?.trim() || null;
         const search = text ? `%${text.replace(/[\\%_]/g, '\\$&')}%` : null;
 
-        const rows = await this.prisma.$queryRaw<ClubRow[]>`
+        const rows = await this.prisma.$queryRaw<Omit<ClubRow, 'myStatus'>[]>`
             SELECT c.id, c.type, c.title, c.description, c."startsAt", c."durationMin",
                 c.place, c.language, c.level, c."seatsTotal",
                 s."seatsTaken",
@@ -38,13 +55,7 @@ export class FindClubsHandler implements IQueryHandler<FindClubsQuery> {
                     JOIN "Interest" i ON i.id = ci."B"
                     WHERE ci."A" = c.id ORDER BY i.name) AS interests,
             u.id AS "organizerId",
-            u.name AS "organizerName",
-            CASE WHEN c."hostId" = ${userId} then 'host' 
-                ELSE COALESCE(
-                    (SELECT CAST(m.status AS text) FROM "Application" m
-                    WHERE m."clubId" = c.id AND m."userId" = ${userId}),
-                    'none')
-            END AS "myStatus"
+            u.name AS "organizerName"
             FROM "Club" c
             JOIN "User" u ON u.id = c."hostId"
             CROSS JOIN LATERAL (

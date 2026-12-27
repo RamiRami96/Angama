@@ -19,20 +19,36 @@ describe('Club list cache (e2e)', () => {
 
   const list = async (token: string) =>
     (await request(app.getHttpServer()).get('/v1/clubs').set(authHeader(token)).expect(HttpStatus.OK)).body.items as {
-      seatsTaken: number; myStatus: string; organizer: { name: string };
+      title: string; seatsTaken: number; myStatus: string; organizer: { name: string };
     }[];
 
-  it('answers a repeated request from Redis, without asking the database', async () => {
+  // Nobody invalidates the cache here, so an answer with the old title came from Redis.
+  const changeBehindTheCache = () => app.get(PrismaService).$executeRaw`UPDATE "Club" SET title = 'Changed'`;
+
+  it('shares the cached clubs between users, and asks the database only for myStatus', async () => {
     const host = await registerUser(app);
+    const guest = await registerUser(app);
     await createClub(app, host.token);
-    const first = await list(host.token);
+    const [first] = await list(host.token);
+    await changeBehindTheCache();
     queries.mockClear();
 
-    expect(await list(host.token)).toEqual(first);
-    expect(queries).not.toHaveBeenCalled();
+    expect(await list(guest.token)).toEqual([{ ...first, myStatus: 'none' }]);
+    expect(queries).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a separate list for every user, because myStatus is personal', async () => {
+  it('keeps the cached clubs when someone applies, because no seat is taken yet', async () => {
+    const host = await registerUser(app);
+    const guest = await registerUser(app);
+    const club = await createClub(app, host.token);
+    await list(host.token);
+    await changeBehindTheCache();
+    await apply(app, guest.token, club.id).expect(HttpStatus.CREATED);
+
+    expect((await list(guest.token))[0]).toMatchObject({ title: 'Zebra', myStatus: 'pending' });
+  });
+
+  it('shows every user their own myStatus', async () => {
     const host = await registerUser(app);
     const guest = await registerUser(app);
     await createClub(app, host.token);

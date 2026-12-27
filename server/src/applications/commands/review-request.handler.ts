@@ -64,7 +64,7 @@ export class ReviewRequestHandler implements ICommandHandler<ReviewRequestComman
             return { row, push };
         }));
 
-        await this.cache.invalidate(CLUBS_CACHE);
+        if (status === 'approved') await this.cache.invalidate(CLUBS_CACHE);
 
         this.push.sendNow(push);
 

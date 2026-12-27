@@ -1,6 +1,5 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
-import { CacheService, CLUBS_CACHE } from '../../cache/cache.service.js';
 import type { Application } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { retryOnConflict } from '../../prisma/retry.js';
@@ -12,7 +11,6 @@ import { ApplyToClubCommand } from './apply-to-club.command.js';
 export class ApplyToClubHandler implements ICommandHandler<ApplyToClubCommand> {
     constructor(
         private readonly prisma: PrismaService,
-        private readonly cache: CacheService,
         private readonly stream: RequestsStream,
         private readonly push: PushService,
     ) {}
@@ -62,8 +60,6 @@ export class ApplyToClubHandler implements ICommandHandler<ApplyToClubCommand> {
 
             return { row, push };
         }));
-
-        await this.cache.invalidate(CLUBS_CACHE);
 
         this.stream.emit(push.userId, row);
 

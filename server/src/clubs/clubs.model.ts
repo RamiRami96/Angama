@@ -15,6 +15,11 @@ export type ClubsPage = {
     nextCursor: string | null;
 }
 
+export type SharedClubsPage = {
+    items: Omit<ClubListItem, 'myStatus'>[];
+    nextCursor: string | null;
+}
+
 export type ClubTotals = {
     total: number;
     pending: number;

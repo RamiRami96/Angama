@@ -96,12 +96,20 @@ describe('ReviewRequestHandler', () => {
       expect(push.sendNow).not.toHaveBeenCalled();
     });
 
-    it('invalidates the club list after the request is reviewed', async () => {
+    it('invalidates the club list after a request is approved, because a seat is taken', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([pending]).mockResolvedValueOnce([{ taken: 0 }]).mockResolvedValueOnce([{ id: 'a1' }]);
 
       await handler.execute(new ReviewRequestCommand('a1', 'host', 'approved'));
 
       expect(cache.invalidate).toHaveBeenCalledWith('clubs');
+    });
+
+    it('leaves the club list alone after a decline, because no seat is taken', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([pending]).mockResolvedValueOnce([{ id: 'a1' }]);
+
+      await handler.execute(new ReviewRequestCommand('a1', 'host', 'declined'));
+
+      expect(cache.invalidate).not.toHaveBeenCalled();
     });
 
     it('leaves the club list alone when the command is refused', async () => {

@@ -14,6 +14,7 @@ describe('FindClubsHandler', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    prisma.$queryRaw.mockResolvedValue([]);
     cache.remember.mockImplementation((_group, _key, _ttl, load) => load());
     handler = new FindClubsHandler(prisma as unknown as PrismaService, cache as unknown as CacheService);
   });
@@ -26,8 +27,8 @@ describe('FindClubsHandler', () => {
       ]);
 
       await expect(handler.execute(new FindClubsQuery({} as ClubFiltersDto, 'u1'))).resolves.toEqual({ nextCursor: null, items: [
-        { id: 'c1', title: 'Zebra', organizer: { id: 'h1', name: 'Hosty' } },
-        { id: 'c2', title: 'Mafia', organizer: { id: 'h2', name: 'Dana' } },
+        { id: 'c1', title: 'Zebra', organizer: { id: 'h1', name: 'Hosty' }, myStatus: 'none' },
+        { id: 'c2', title: 'Mafia', organizer: { id: 'h2', name: 'Dana' }, myStatus: 'none' },
       ] });
     });
 
@@ -46,12 +47,19 @@ describe('FindClubsHandler', () => {
       await expect(handler.execute(new FindClubsQuery({} as ClubFiltersDto, 'u1'))).resolves.toEqual({ items: [], nextCursor: null });
     });
 
-    it('sends the user id for myStatus', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([]);
+    it('adds the status of the user to each club', async () => {
+      prisma.$queryRaw
+        .mockResolvedValueOnce([
+          { id: 'c1', organizerId: 'u1', organizerName: 'Me' },
+          { id: 'c2', organizerId: 'h2', organizerName: 'Dana' },
+          { id: 'c3', organizerId: 'h3', organizerName: 'Hosty' },
+        ])
+        .mockResolvedValueOnce([{ clubId: 'c2', status: 'approved' }]);
 
-      await handler.execute(new FindClubsQuery({} as ClubFiltersDto, 'u1'));
+      const { items } = await handler.execute(new FindClubsQuery({} as ClubFiltersDto, 'u1'));
 
-      expect(firstCallValues()).toContain('u1');
+      expect(items.map(({ id, myStatus }) => [id, myStatus])).toEqual([['c1', 'host'], ['c2', 'approved'], ['c3', 'none']]);
+      expect(prisma.$queryRaw.mock.calls[1].slice(1)).toEqual(['u1', ['c1', 'c2', 'c3']]);
     });
 
     it('passes empty filters as null so the query ignores them', async () => {
@@ -59,7 +67,7 @@ describe('FindClubsHandler', () => {
 
       await handler.execute(new FindClubsQuery({} as ClubFiltersDto, 'u1'));
 
-      expect(firstCallValues()).toEqual(['u1', 'u1', null, null, null, null, null, null, null, null, null, null, false, false, false, null, null, null, 21]);
+      expect(firstCallValues()).toEqual([null, null, null, null, null, null, null, null, null, null, false, false, false, null, null, null, 21]);
     });
 
     it('passes the filters through', async () => {
@@ -67,7 +75,7 @@ describe('FindClubsHandler', () => {
 
       await handler.execute(new FindClubsQuery({ type: 'game', language: 'German', date: '2026-12-20', online: 'true', week: 'true', freeSeats: 'true' }, 'u1'));
 
-      expect(firstCallValues()).toEqual(['u1', 'u1', 'game', 'game', 'German', 'German', '2026-12-20', '2026-12-20', '2026-12-20', null, null, null, true, true, true, null, null, null, 21]);
+      expect(firstCallValues()).toEqual(['game', 'game', 'German', 'German', '2026-12-20', '2026-12-20', '2026-12-20', null, null, null, true, true, true, null, null, null, 21]);
     });
 
     it('turns on only the online filter when only online is sent', async () => {
@@ -75,7 +83,7 @@ describe('FindClubsHandler', () => {
 
       await handler.execute(new FindClubsQuery({ online: 'true' }, 'u1'));
 
-      expect(firstCallValues().slice(12, 15)).toEqual([true, false, false]);
+      expect(firstCallValues().slice(10, 13)).toEqual([true, false, false]);
     });
 
     it('turns on only the week filter when only week is sent', async () => {
@@ -83,7 +91,7 @@ describe('FindClubsHandler', () => {
 
       await handler.execute(new FindClubsQuery({ week: 'true' }, 'u1'));
 
-      expect(firstCallValues().slice(12, 15)).toEqual([false, true, false]);
+      expect(firstCallValues().slice(10, 13)).toEqual([false, true, false]);
     });
 
     it('shows 20 clubs and points at the last one when there are more', async () => {
@@ -102,7 +110,7 @@ describe('FindClubsHandler', () => {
 
       await handler.execute(new FindClubsQuery({ cursor: encodeCursor(startsAt, 'c20') }, 'u1'));
 
-      expect(firstCallValues().slice(15)).toEqual([startsAt.toISOString(), startsAt.toISOString(), 'c20', 21]);
+      expect(firstCallValues().slice(13)).toEqual([startsAt.toISOString(), startsAt.toISOString(), 'c20', 21]);
     });
 
     it('trims the search text and wraps it in %', async () => {
@@ -122,7 +130,7 @@ describe('FindClubsHandler', () => {
       expect(firstCallValues()).toContain('%100\\%\\_a\\\\b%');
     });
 
-    it('keeps a separate cache entry for every user and every set of filters', async () => {
+    it('keeps one cache entry for every set of filters, shared by all users', async () => {
       prisma.$queryRaw.mockResolvedValue([]);
 
       await handler.execute(new FindClubsQuery({ language: 'English' } as ClubFiltersDto, 'u1'));
@@ -130,7 +138,7 @@ describe('FindClubsHandler', () => {
       await handler.execute(new FindClubsQuery({ language: 'German' } as ClubFiltersDto, 'u1'));
 
       const keys = cache.remember.mock.calls.map(([, key]) => key);
-      expect(new Set(keys).size).toBe(3);
+      expect(new Set(keys).size).toBe(2);
     });
   });
 });

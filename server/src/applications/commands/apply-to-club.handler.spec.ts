@@ -1,5 +1,4 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import type { CacheService } from '../../cache/cache.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { PushService } from '../../push/push.service.js';
 import type { RequestsStream } from '../requests.stream.js';
@@ -8,7 +7,6 @@ import { ApplyToClubHandler } from './apply-to-club.handler.js';
 
 describe('ApplyToClubHandler', () => {
   const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
-  const cache = { remember: vi.fn(), invalidate: vi.fn() };
   const stream = { emit: vi.fn() };
   const push = { queue: vi.fn(), sendNow: vi.fn() };
   let handler: ApplyToClubHandler;
@@ -20,7 +18,6 @@ describe('ApplyToClubHandler', () => {
     prisma.$transaction.mockImplementation(async (callback) => callback(prisma));
     handler = new ApplyToClubHandler(
       prisma as unknown as PrismaService,
-      cache as unknown as CacheService,
       stream as unknown as RequestsStream,
       push as unknown as PushService,
     );
@@ -64,14 +61,6 @@ describe('ApplyToClubHandler', () => {
       expect(valuesOf(1)).toEqual(['u1', 'c1', 'hi', 'host', 'Chess']);
     });
 
-    it('invalidates the club list after the application is created', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'host', title: 'Chess', isFull: false }]).mockResolvedValueOnce([{ id: 'a1' }]);
-
-      await handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'));
-
-      expect(cache.invalidate).toHaveBeenCalledWith('clubs');
-    });
-
     it('sends a push to the host with the club title', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'host', title: 'Chess', isFull: false }]).mockResolvedValueOnce([{ id: 'a1' }]);
 
@@ -105,14 +94,6 @@ describe('ApplyToClubHandler', () => {
       await expect(handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'))).rejects.toThrow();
 
       expect(stream.emit).not.toHaveBeenCalled();
-    });
-
-    it('leaves the club list alone when the command is refused', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([]);
-
-      await expect(handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'))).rejects.toThrow();
-
-      expect(cache.invalidate).not.toHaveBeenCalled();
     });
   });
 });
