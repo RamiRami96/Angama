@@ -102,18 +102,23 @@ export class AuthService {
     async refresh({ refreshToken }: RefreshDto) {
         const tokenHash = hashToken(refreshToken);
 
-        const rows = await this.prisma.$queryRaw<{ userId: string }[]>`
-            UPDATE "RefreshToken"
-            SET "revokedAt" = (NOW() AT TIME ZONE 'UTC')
-            WHERE "tokenHash" = ${tokenHash}
-                AND "revokedAt" IS NULL
-                AND "expiresAt" > (NOW() AT TIME ZONE 'UTC')
-            RETURNING "userId"
-        `
+        // Together: if the new token cannot be saved, the old one must stay valid, or the retry would look like a stolen token.
+        const tokens = await this.prisma.$transaction(async (tx) => {
+            const rows = await tx.$queryRaw<{ userId: string }[]>`
+                UPDATE "RefreshToken"
+                SET "revokedAt" = (NOW() AT TIME ZONE 'UTC')
+                WHERE "tokenHash" = ${tokenHash}
+                    AND "revokedAt" IS NULL
+                    AND "expiresAt" > (NOW() AT TIME ZONE 'UTC')
+                RETURNING "userId"
+            `
 
-        const row = rows[0];
+            const row = rows[0];
 
-        if (!row) {
+            return row ? this.issueTokens(row.userId, tx) : null;
+        });
+
+        if (!tokens) {
             await this.prisma.$executeRaw`
                 UPDATE "RefreshToken"
                 SET "revokedAt" = (NOW() AT TIME ZONE 'UTC')
@@ -127,7 +132,7 @@ export class AuthService {
             throw new UnauthorizedException('Log in again')
         }
 
-        return this.issueTokens(row.userId)
+        return tokens;
     }
 
     async logout({ refreshToken }: RefreshDto): Promise<void> {
@@ -233,11 +238,11 @@ export class AuthService {
         return token
     }
 
-    private async issueTokens(userId: string) {
+    private async issueTokens(userId: string, db: Db = this.prisma) {
         const token = await this.jwt.signAsync({ sub: userId });
         const refreshToken = randomBytes(32).toString('base64url');
 
-        await this.prisma.$executeRaw`
+        await db.$executeRaw`
             INSERT INTO "RefreshToken" (id, "userId", "tokenHash", "expiresAt")
             VALUES (gen_random_uuid(), ${userId}, ${hashToken(refreshToken)}, ${new Date(Date.now() + REFRESH_TOKEN_TTL_MS)})
         `

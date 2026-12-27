@@ -75,6 +75,16 @@ describe('Account flows (e2e)', () => {
       expect(res.body.emailVerified).toBe(false);
     });
 
+    it('does not let a token mailed to the old address confirm the new one', async () => {
+      const user = await registerUser(app);
+      const oldToken = tokenIn(lastMailTo(user.email));
+
+      await request(app.getHttpServer()).patch('/v1/me').set(authHeader(user.token))
+        .send({ name: 'Test User', email: 'changed@test.dev', city: '', interests: ['English'] }).expect(HttpStatus.OK);
+
+      await post('verify-email').send({ token: oldToken }).expect(HttpStatus.BAD_REQUEST);
+    });
+
     it('stays verified when the email is saved unchanged', async () => {
       const user = await registerUser(app);
       await post('verify-email').send({ token: tokenIn(lastMailTo(user.email)) }).expect(HttpStatus.NO_CONTENT);

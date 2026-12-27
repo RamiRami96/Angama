@@ -29,7 +29,8 @@ export function useApplyToClub() {
     onError: (error, input) => {
       if (error instanceof ApiError && error.status === 409) {
         refreshClub(input.clubId);
-        toast.show({ kind: 'error', title: 'This club is full', message: 'Try another club.' });
+        queryClient.invalidateQueries({ queryKey: applicationKeys.mine() });
+        toast.show({ kind: 'error', title: "Couldn't send application", message: error.message });
         return;
       }
       toast.show({

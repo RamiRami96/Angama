@@ -18,7 +18,7 @@ export function GoingBlock() {
       </SkeletonGroup>
     );
   }
-  if (going.isError) return <ErrorState title="Couldn't load your clubs" onRetry={going.refetch} />;
+  if (going.isLoadingError) return <ErrorState title="Couldn't load your clubs" onRetry={going.refetch} />;
 
   const { items, total } = going.data;
   return (

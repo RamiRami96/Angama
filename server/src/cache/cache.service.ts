@@ -71,7 +71,8 @@ export class CacheService implements OnApplicationShutdown {
     }
 
     async subscribe(channel: string, onMessage: (message: string) => void) {
-        this.subscriber ??= new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379');
+        // null: keep waiting for Redis. By default the subscription is given up after 20 retries and never made again.
+        this.subscriber ??= new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379', { maxRetriesPerRequest: null });
         this.subscriber.on('error', (error) => this.logger.warn(`Redis subscriber: ${error.message}`));
         this.subscriber.on('message', (_channel, message) => onMessage(message));
 

@@ -41,7 +41,7 @@ export function EditProfilePage() {
       </Screen>
     );
   }
-  if (me.isError) {
+  if (me.isLoadingError) {
     return (
       <Screen header={header}>
         <ErrorState title="Couldn't load your profile" onRetry={me.refetch} />

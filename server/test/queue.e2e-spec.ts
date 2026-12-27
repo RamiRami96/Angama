@@ -127,6 +127,20 @@ describe('RabbitMQ queue (needs RabbitMQ on localhost:5672)', () => {
     }
   });
 
+  it('gets the job again when the connection drops in the middle of it', async () => {
+    let finish = () => {};
+    const handler = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    await service.consume(queue, handler);
+    await service.publish(queue, { n: 1 });
+    await vi.waitFor(() => expect(handler).toHaveBeenCalledTimes(1));
+
+    await (service as unknown as { connection: { close: () => Promise<void> } }).connection.close();
+    finish(); // the old channel is closed, so this job cannot be acknowledged
+
+    await vi.waitFor(() => expect(handler).toHaveBeenCalledTimes(2), { timeout: 8000 });
+    finish();
+  });
+
   it('starts consuming again after the connection drops', async () => {
     const handler = vi.fn(async () => undefined);
     await service.consume(queue, handler);

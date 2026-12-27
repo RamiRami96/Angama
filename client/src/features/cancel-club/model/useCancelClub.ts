@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { cancelClub } from '@/shared/api';
+import { ApiError, cancelClub } from '@/shared/api';
 import { clubKeys } from '@/entities/club';
 import { requestKeys } from '@/entities/join-request';
 import { userKeys } from '@/entities/user';
@@ -11,16 +11,25 @@ export function useCancelClub(clubId: string) {
   const router = useRouter();
   const toast = useToast();
 
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: userKeys.me() });
+    queryClient.invalidateQueries({ queryKey: clubKeys.all() });
+    queryClient.invalidateQueries({ queryKey: requestKeys.all() });
+  };
+
   const mutation = useMutation({
     mutationFn: () => cancelClub(clubId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: userKeys.me() });
-      queryClient.invalidateQueries({ queryKey: clubKeys.all() });
-      queryClient.invalidateQueries({ queryKey: requestKeys.all() });
+      refresh();
       toast.show({ kind: 'success', title: 'Club cancelled', message: 'Members will see that it is gone.' });
       router.navigate('/profile');
     },
-    onError: () => {
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 404) {
+        refresh();
+        toast.show({ kind: 'error', title: "Couldn't cancel the club", message: error.message });
+        return;
+      }
       toast.show({
         kind: 'error',
         title: "Couldn't cancel the club",

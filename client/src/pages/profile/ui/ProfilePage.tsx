@@ -2,6 +2,7 @@ import { Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useNotifications } from '@/entities/notification';
 import { useMe } from '@/entities/user';
+import { useRefetchOnFocus } from '@/shared/lib';
 import { ErrorState, ListRow, Screen, SectionHeader } from '@/shared/ui';
 import { ApplicationsBlock } from '@/widgets/applications-block';
 import { GoingBlock } from '@/widgets/going-block';
@@ -12,6 +13,7 @@ import { RequestsCarousel } from '@/widgets/requests-carousel';
 export function ProfilePage() {
   const me = useMe();
   const router = useRouter();
+  useRefetchOnFocus();
   const unread = useNotifications().data?.unread ?? 0;
   const title = <Text accessibilityRole="header" className="px-1 text-title text-ink">Profile</Text>;
 
@@ -23,7 +25,7 @@ export function ProfilePage() {
       </Screen>
     );
   }
-  if (me.isError) {
+  if (me.isLoadingError) {
     return (
       <Screen>
         {title}

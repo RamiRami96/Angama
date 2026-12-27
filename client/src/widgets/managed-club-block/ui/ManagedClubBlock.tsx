@@ -14,7 +14,7 @@ export function ManagedClubBlock({ clubId }: { clubId: string }) {
     <View className="gap-2.5">
       <SectionHeader title="Club I manage" sub />
       {club.isPending ? <Skeleton className="h-18 w-full rounded-card" /> : null}
-      {club.isError ? <Text className="px-1 text-small text-muted">Couldn't load your club.</Text> : null}
+      {club.isLoadingError ? <Text className="px-1 text-small text-muted">Couldn't load your club.</Text> : null}
       {club.data ? (
         <ListRow
           title={club.data.title}

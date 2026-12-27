@@ -10,7 +10,7 @@ export function decodeCursor(cursor: string | undefined): Cursor {
     try {
         const [at, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as [string, string];
 
-        const valid = new Date(at).toISOString() === at && typeof id === 'string' && /^[\w-]+$/.test(id);
+        const valid = /^\d{4}-/.test(at) && new Date(at).toISOString() === at && typeof id === 'string' && /^[\w-]+$/.test(id);
 
         if (!valid) throw new Error('Wrong time or id');
 

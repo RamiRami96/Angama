@@ -27,7 +27,7 @@ export function ApplyPage() {
       </Screen>
     );
   }
-  if (club.isError) {
+  if (club.isLoadingError) {
     return (
       <Screen header={header}>
         <ErrorState title="Couldn't load this club" onRetry={club.refetch} />

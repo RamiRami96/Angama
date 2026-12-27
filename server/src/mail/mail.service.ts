@@ -18,7 +18,9 @@ export class MailService {
         const mail = { to, subject, text };
 
         if (!process.env.RABBITMQ_URL) {
-            return this.deliver(mail).catch((error: Error) => this.logger.error(`Could not send the mail to ${to}: ${error.message || error}`));
+            // Not awaited: the callers are inside a transaction, and a slow mail server would make it time out.
+            this.deliver(mail).catch((error: Error) => this.logger.error(`Could not send the mail to ${to}: ${error.message || error}`));
+            return;
         }
 
         await this.outbox.add(MAIL_QUEUE, mail, db);

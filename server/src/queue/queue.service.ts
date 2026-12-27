@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
-import { ChannelModel, ConfirmChannel, connect } from 'amqplib';
+import { ChannelModel, ConfirmChannel, connect, ConsumeMessage } from 'amqplib';
 
 const MAX_ATTEMPTS = 3;
 const RECONNECT_MS = 3000;
@@ -71,20 +71,29 @@ export class QueueService implements OnApplicationShutdown {
             if (!message) return;
 
             try {
-                await handler(JSON.parse(message.content.toString()));
+                await this.process(channel, queue, handler, message);
             } catch (error) {
-                const attempt = Number(message.properties.headers?.['x-attempt'] ?? 1);
-
-                this.logger.error(`A job from "${queue}" failed (attempt ${attempt} of ${MAX_ATTEMPTS}): ${(error as Error).message}`);
-
-                channel.sendToQueue(attempt >= MAX_ATTEMPTS ? `${queue}.dead` : `${queue}.retry.${attempt}`, message.content, {
-                    persistent: true,
-                    headers: { 'x-attempt': attempt + 1 },
-                });
+                // The connection dropped during the job, so nothing can be sent on this channel. RabbitMQ delivers the message again.
+                this.logger.warn(`Could not answer RabbitMQ about a job from "${queue}": ${(error as Error).message}`);
             }
-
-            channel.ack(message);
         });
+    }
+
+    private async process(channel: ConfirmChannel, queue: string, handler: Handler, message: ConsumeMessage) {
+        try {
+            await handler(JSON.parse(message.content.toString()));
+        } catch (error) {
+            const attempt = Number(message.properties.headers?.['x-attempt'] ?? 1);
+
+            this.logger.error(`A job from "${queue}" failed (attempt ${attempt} of ${MAX_ATTEMPTS}): ${(error as Error).message}`);
+
+            channel.sendToQueue(attempt >= MAX_ATTEMPTS ? `${queue}.dead` : `${queue}.retry.${attempt}`, message.content, {
+                persistent: true,
+                headers: { 'x-attempt': attempt + 1 },
+            });
+        }
+
+        channel.ack(message);
     }
 
     private getChannel() {

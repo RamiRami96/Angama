@@ -1,5 +1,6 @@
 import { useMe, type User } from '@/entities/user';
 import { CreateClubForm, OrganizerNotice, useCreateClubForm } from '@/features/create-club';
+import { useRefetchOnFocus } from '@/shared/lib';
 import { Button, ErrorState, FloatingBar, Screen, ScreenHeader, Skeleton, SkeletonGroup } from '@/shared/ui';
 import { HostedClub } from './HostedClub';
 
@@ -9,10 +10,12 @@ function CreateClubScreen({ user }: { user: User }) {
     <Screen
       header={<ScreenHeader title="Create a speaking club" />}
       bottomBar={
-        <FloatingBar>
+        <FloatingBar aboveTabBar>
           <Button label="Create club" className="flex-1" onPress={form.submit} loading={form.isPending} />
         </FloatingBar>
       }
+      padBottom={false}
+      contentClassName="gap-3 pb-52"
     >
       {user.role === 'user' ? <OrganizerNotice /> : null}
       <CreateClubForm control={form.control} errors={form.errors} />
@@ -22,6 +25,7 @@ function CreateClubScreen({ user }: { user: User }) {
 
 export function CreateClubPage() {
   const me = useMe();
+  useRefetchOnFocus();
   const header = <ScreenHeader title="Create a speaking club" />;
 
   if (me.isPending) {
@@ -34,7 +38,7 @@ export function CreateClubPage() {
       </Screen>
     );
   }
-  if (me.isError) {
+  if (me.isLoadingError) {
     return (
       <Screen header={header}>
         <ErrorState title="Couldn't load your profile" onRetry={me.refetch} />

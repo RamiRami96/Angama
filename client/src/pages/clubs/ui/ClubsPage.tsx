@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { User } from 'lucide-react-native';
 import { useClubs } from '@/entities/club';
 import { ClubFilterBar, useClubFilters } from '@/features/filter-clubs';
+import { useRefetchOnFocus } from '@/shared/lib';
 import { IconButton, Screen, Wordmark } from '@/shared/ui';
 import { ClubCardList, ClubsSkeleton } from '@/widgets/club-card-list';
 
@@ -10,6 +11,7 @@ export function ClubsPage() {
   const router = useRouter();
   const controls = useClubFilters();
   const clubs = useClubs(controls.filters);
+  useRefetchOnFocus();
 
   if (clubs.isPending) {
     return (

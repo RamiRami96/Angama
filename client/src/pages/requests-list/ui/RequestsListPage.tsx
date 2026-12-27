@@ -10,7 +10,15 @@ export function RequestsListPage() {
   const requests = useJoinRequests(me.data?.hostedClubId ?? null);
   const header = <ScreenHeader title={`Requests to review${requests.data ? ` (${requests.data.total})` : ''}`} />;
 
-  if (me.isPending || requests.isPending) {
+  if (me.isLoadingError || requests.isLoadingError) {
+    return (
+      <Screen scroll={false} header={header}>
+        <ErrorState title="Couldn't load requests" onRetry={() => { me.refetch(); requests.refetch(); }} />
+      </Screen>
+    );
+  }
+  const hostsNoClub = me.data?.hostedClubId === null; // the requests query is off then, so it stays pending
+  if (!hostsNoClub && (me.isPending || requests.isPending)) {
     return (
       <Screen scroll={false} header={header}>
         <SkeletonGroup label="Loading requests">
@@ -21,14 +29,7 @@ export function RequestsListPage() {
       </Screen>
     );
   }
-  if (me.isError || requests.isError) {
-    return (
-      <Screen scroll={false} header={header}>
-        <ErrorState title="Couldn't load requests" onRetry={() => { me.refetch(); requests.refetch(); }} />
-      </Screen>
-    );
-  }
-  if (requests.data.items.length === 0) {
+  if (!requests.data?.items.length) {
     return (
       <Screen scroll={false} header={header}>
         <EmptyState icon={Inbox} title="No requests right now" message="New requests will show up here." />

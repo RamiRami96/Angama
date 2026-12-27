@@ -62,6 +62,12 @@ describe('MailService', () => {
       expect(error).toHaveBeenCalledWith(expect.stringContaining('connection refused'));
     });
 
+    it('does not wait for a slow mail server when RabbitMQ is off', async () => {
+      sendMail.mockReturnValueOnce(new Promise(() => undefined)); // never answers
+
+      await expect(service.send('a@x.io', 'Hi', 'Text')).resolves.toBeUndefined();
+    });
+
     it('lets deliver throw, so the queue can retry the job', async () => {
       sendMail.mockRejectedValueOnce(new Error('connection refused'));
 

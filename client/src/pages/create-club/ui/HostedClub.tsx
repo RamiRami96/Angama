@@ -18,7 +18,7 @@ export function HostedClub({ clubId }: { clubId: string }) {
       </Screen>
     );
   }
-  if (club.isError) {
+  if (club.isLoadingError) {
     return (
       <Screen header={<ScreenHeader />}>
         <ErrorState title="Couldn't load your club" onRetry={club.refetch} />
@@ -28,7 +28,9 @@ export function HostedClub({ clubId }: { clubId: string }) {
   return (
     <Screen
       header={<ScreenHeader right={<IconButton icon={Share} label="Share this club" onPress={share} />} />}
-      bottomBar={<ClubBottomBar club={club.data} mode="host" />}
+      bottomBar={<ClubBottomBar club={club.data} mode="host" aboveTabBar />}
+      padBottom={false}
+      contentClassName="gap-3 pb-52"
     >
       <ClubHero club={club.data} mode="host" />
       <ClubFacts club={club.data} />

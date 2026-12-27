@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { applyToClub, withdrawApplication } from '@/shared/api';
+import { ApiError, applyToClub, withdrawApplication } from '@/shared/api';
 import { applicationKeys } from '@/entities/application';
 import { clubKeys } from '@/entities/club';
 import { useToast } from '@/shared/ui';
@@ -35,7 +35,13 @@ export function useWithdrawApplication() {
         action: { label: 'Undo', onPress: () => undo(input) },
       });
     },
-    onError: (_error, input) => {
+    onError: (error, input) => {
+      if (error instanceof ApiError && error.status === 404) {
+        refresh(input.clubId);
+        queryClient.invalidateQueries({ queryKey: clubKeys.going() });
+        toast.show({ kind: 'error', title: "Couldn't withdraw", message: 'This application is no longer pending.' });
+        return;
+      }
       toast.show({
         kind: 'error',
         title: "Couldn't withdraw",

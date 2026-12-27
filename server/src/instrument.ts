@@ -1,9 +1,13 @@
+import { existsSync } from 'node:fs';
 import { register } from 'node:module';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { ExpressInstrumentation, ExpressLayerType } from '@opentelemetry/instrumentation-express';
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { PgInstrumentation } from '@opentelemetry/instrumentation-pg';
 import * as Sentry from '@sentry/node';
+
+// This file runs before ConfigModule reads .env. Variables that are already set win.
+if (existsSync('.env')) process.loadEnvFile();
 
 if (process.env.OTEL_EXPORTER_OTLP_ENDPOINT || process.env.OTEL_TRACES_EXPORTER) {
     register('@opentelemetry/instrumentation/hook.mjs', import.meta.url);

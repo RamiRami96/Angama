@@ -18,7 +18,7 @@ export function RequestsCarousel({ clubId }: { clubId: string }) {
       </SkeletonGroup>
     );
   }
-  if (requests.isError) {
+  if (requests.isLoadingError) {
     return (
       <View className="items-start gap-2">
         <Text className="px-1 text-small text-muted">Couldn't load requests.</Text>

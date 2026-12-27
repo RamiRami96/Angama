@@ -6,3 +6,4 @@ export { collectErrorMessages, getFormBanner, getErrorMessage, type FormBanner }
 export { emailField, passwordField, interestsField } from './fieldRules';
 export { useGoBack } from './useGoBack';
 export { useIsOnline } from './useIsOnline';
+export { useRefetchOnFocus } from './useRefetchOnFocus';

@@ -51,7 +51,15 @@ export class MeService {
         const email = dto.email.toLowerCase();
 
         await this.prisma.$transaction(async (tx) => {
+            // A new email also cancels the tokens that were mailed to the old address.
             const updated = await tx.$executeRaw`
+                WITH cancelled AS (
+                    UPDATE "EmailToken" t
+                    SET "usedAt" = (NOW() AT TIME ZONE 'UTC')
+                    FROM "User" u
+                    WHERE t."userId" = ${userId} AND t."usedAt" IS NULL
+                        AND u.id = t."userId" AND u.email <> ${email}
+                )
                 UPDATE "User"
                 SET name = ${dto.name}, email = ${email}, city = ${dto.city},
                     "emailVerifiedAt" = CASE WHEN email = ${email} THEN "emailVerifiedAt" ELSE NULL END

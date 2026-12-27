@@ -23,7 +23,7 @@ export function NotificationsPage() {
       </Screen>
     );
   }
-  if (notifications.isError) {
+  if (notifications.isLoadingError) {
     return (
       <Screen scroll={false} header={header}>
         <ErrorState title="Couldn't load notifications" onRetry={notifications.refetch} />

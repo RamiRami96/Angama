@@ -21,7 +21,7 @@ export function GoingListPage() {
       </Screen>
     );
   }
-  if (going.isError) {
+  if (going.isLoadingError) {
     return (
       <Screen scroll={false} header={header}>
         <ErrorState title="Couldn't load your clubs" onRetry={going.refetch} />

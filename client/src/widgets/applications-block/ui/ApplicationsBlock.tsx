@@ -16,7 +16,7 @@ export function ApplicationsBlock() {
       </SkeletonGroup>
     );
   }
-  if (applications.isError) return <ErrorState title="Couldn't load applications" onRetry={applications.refetch} />;
+  if (applications.isLoadingError) return <ErrorState title="Couldn't load applications" onRetry={applications.refetch} />;
 
   return (
     <View className="gap-2.5">

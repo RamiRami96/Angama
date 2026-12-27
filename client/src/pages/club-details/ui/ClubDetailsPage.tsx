@@ -22,7 +22,7 @@ export function ClubDetailsPage() {
   const share = useShareClub(club.data);
 
   if (club.isPending) return <ClubDetailsSkeleton />;
-  if (club.isError) {
+  if (club.isLoadingError) {
     return (
       <Screen header={<ScreenHeader />}>
         <ErrorState title="Couldn't load this club" onRetry={club.refetch} />
