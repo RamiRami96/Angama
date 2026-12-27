@@ -2,6 +2,7 @@ import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 import { CacheService, CLUBS_CACHE } from '../../cache/cache.service.js';
 import { cutPage, decodeCursor } from '../../common/cursor.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { ReadService } from '../../prisma/read.service.js';
 import type { ClubRow, ClubsPage, SharedClubsPage } from '../clubs.model.js';
 import type { ClubFiltersDto } from '../dto/club-filters.dto.js';
 import { FindClubsQuery } from './find-clubs.query.js';
@@ -11,11 +12,13 @@ export class FindClubsHandler implements IQueryHandler<FindClubsQuery> {
     constructor(
         private readonly prisma: PrismaService,
         private readonly cache: CacheService,
+        private readonly reads: ReadService,
     ) {}
 
     // The clubs are the same for everyone, so all users share them in Redis. Only myStatus is asked for each user.
     async execute({ filters, userId }: FindClubsQuery): Promise<ClubsPage> {
-        const { items, nextCursor } = await this.cache.remember(CLUBS_CACHE, JSON.stringify(filters), 30, () => this.queryList(filters));
+        const { items, nextCursor } = await this.cache.remember(CLUBS_CACHE, JSON.stringify(filters), 30,
+            () => this.reads.read(CLUBS_CACHE, (db) => this.queryList(db, filters)));
 
         if (!items.length) return { items: [], nextCursor };
 
@@ -34,7 +37,7 @@ export class FindClubsHandler implements IQueryHandler<FindClubsQuery> {
         };
     }
 
-    private async queryList(filters: ClubFiltersDto): Promise<SharedClubsPage> {
+    private async queryList(db: PrismaService, filters: ClubFiltersDto): Promise<SharedClubsPage> {
         const pageSize = 20;
         const after = decodeCursor(filters.cursor);
         const type = filters.type ?? null;
@@ -47,7 +50,7 @@ export class FindClubsHandler implements IQueryHandler<FindClubsQuery> {
         const text = filters.search?.trim() || null;
         const search = text ? `%${text.replace(/[\\%_]/g, '\\$&')}%` : null;
 
-        const rows = await this.prisma.$queryRaw<Omit<ClubRow, 'myStatus'>[]>`
+        const rows = await db.$queryRaw<Omit<ClubRow, 'myStatus'>[]>`
             SELECT c.id, c.type, c.title, c.description, c."startsAt", c."durationMin",
                 c.place, c.language, c.level, c."seatsTotal",
                 s."seatsTaken",

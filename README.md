@@ -131,6 +131,17 @@ Each process (every API server and every worker) has its own pool, set in `src/p
 - **Measured** with 100,000 clubs and 1,000,000 applications, 400 actions a second: PostgreSQL used about 10% of one core and the API over 80%. So add API servers first. At this size the new settings and PgBouncer made no clear difference in speed.
 - **Known slow case:** a search that finds nothing takes about 50 ms. PostgreSQL expects to fill the page quickly by reading clubs by date, and reads them all.
 
+### Read replica
+Off until `DATABASE_REPLICA_URL` is set. The replica copies every change from the primary a moment later and only answers reads. The club list and the notifications use it, everything else goes to the primary. `src/prisma/read.service.ts` sends these two to the primary as well when:
+- the club list, or the read marks of this user, changed in the last 5 s. So nobody misses their own change, and no old list gets into the shared cache;
+- the replica is 2 s late or down (checked every second), or breaks the query off.
+
+**Start in Docker:** `DATABASE_REPLICA_URL=postgresql://angama:angama@db-replica:5432/angama docker compose --profile replica up`. The `db` volume must be new, because `postgres/init-replication.sh` runs only then.
+
+**When you stop using it,** drop its slot on the primary, or the primary keeps WAL for it: `SELECT pg_drop_replication_slot('replica1')`.
+
+**Failover by hand:** make sure the old primary is stopped, run `pg_ctl promote` on the replica, point `DATABASE_URL` at it, clear `DATABASE_REPLICA_URL` and restart the servers and workers. The last writes before a crash can be lost. A replica is not a backup: a wrong `DELETE` is copied too.
+
 ### Notification partitions
 `Notification` is split by month of `createdAt`. Old months are removed with `DROP TABLE`: 13 ms for 225,000 rows, against 1,074 ms with `DELETE`, and no dead rows.
 - The nightly cleanup calls `notification_partitions()`: it creates this month and the next two, and drops a month when all of it is older than 90 days. So a notification lives 90 to about 120 days.

@@ -6,6 +6,7 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { ClubsModule } from './clubs/clubs.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { ReadModule } from './prisma/read.module.js';
 import { ConfigModule } from '@nestjs/config';
 import { validateApiEnv } from './config/validate-env.js';
 import { GracefulShutdown } from './common/graceful-shutdown.js';
@@ -31,6 +32,7 @@ import { RequestLoggerMiddleware } from './common/request-logger.middleware.js';
     }),
     CqrsModule.forRoot(),
     CacheModule,
+    ReadModule,
     ClubsModule, PrismaModule, AuthModule, ApplicationsModule, MeModule],
   controllers: [AppController],
   providers: [

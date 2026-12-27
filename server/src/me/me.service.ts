@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { ReadService } from '../prisma/read.service.js';
 import { ApplicationRow, AvatarFile, MeRow, NotificationRow } from './me.model.js';
 import { UpdateMeDto } from './dto/update-me.dto.js';
 import { ClubRow } from '../clubs/clubs.model.js';
@@ -22,6 +23,7 @@ export class MeService {
         private readonly prisma: PrismaService,
         private readonly cache: CacheService,
         private readonly storage: StorageService,
+        private readonly reads: ReadService,
     ) {}
 
     async findMe(userId: string): Promise<MeRow> {
@@ -95,19 +97,19 @@ export class MeService {
     }
 
     async findNotifications(userId: string) {
-        const [items, counted] = await Promise.all([
-            this.prisma.$queryRaw<NotificationRow[]>`
+        const [items, counted] = await this.reads.read(userId, (db) => Promise.all([
+            db.$queryRaw<NotificationRow[]>`
                 SELECT id, type, data, "readAt" IS NOT NULL AS read, "createdAt"
                 FROM "Notification"
                 WHERE "userId" = ${userId}
                 ORDER BY "createdAt" DESC
                 LIMIT 50
             `,
-            this.prisma.$queryRaw<{ unread: number }[]>`
+            db.$queryRaw<{ unread: number }[]>`
                 SELECT COUNT(*)::int AS unread FROM "Notification"
                 WHERE "userId" = ${userId} AND "readAt" IS NULL
             `,
-        ]);
+        ]));
 
         return { items, unread: counted[0].unread };
     }
@@ -117,6 +119,7 @@ export class MeService {
             UPDATE "Notification" SET "readAt" = (NOW() AT TIME ZONE 'UTC')
             WHERE "userId" = ${userId} AND "readAt" IS NULL
         `
+        await this.cache.markChanged(userId);
     }
 
     async findAllApplications(userId: string) {

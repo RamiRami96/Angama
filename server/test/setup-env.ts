@@ -6,3 +6,4 @@ process.env.DATABASE_URL = testDatabaseUrl();
 process.env.REDIS_URL = 'redis://localhost:6379/15';
 process.env.JWT_SECRET ??= 'e2e-test-secret';
 process.env.THROTTLE_DISABLED = 'true';
+delete process.env.DATABASE_REPLICA_URL; // the replica of your dev database

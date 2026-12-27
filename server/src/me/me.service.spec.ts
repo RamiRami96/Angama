@@ -4,11 +4,13 @@ import bcrypt from 'bcrypt';
 import { MeService } from './me.service.js';
 import type { CacheService } from '../cache/cache.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { ReadService } from '../prisma/read.service.js';
 import type { StorageService } from '../storage/storage.service.js';
 
 describe('MeService', () => {
   const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
-  const cache = { remember: vi.fn(), invalidate: vi.fn() };
+  const cache = { remember: vi.fn(), invalidate: vi.fn(), markChanged: vi.fn() };
+  const reads = { read: vi.fn() };
   const storage = { upload: vi.fn(), remove: vi.fn() };
   let service: MeService;
 
@@ -16,12 +18,14 @@ describe('MeService', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    reads.read.mockImplementation((_key, work) => work(prisma));
     prisma.$transaction.mockImplementation(async (callback) => callback(prisma));
     cache.remember.mockImplementation((_group, _key, _ttl, load) => load());
     service = new MeService(
       prisma as unknown as PrismaService,
       cache as unknown as CacheService,
       storage as unknown as StorageService,
+      reads as unknown as ReadService,
     );
   });
 

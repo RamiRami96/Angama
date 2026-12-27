@@ -9,11 +9,35 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./postgres/init-replication.sh:/docker-entrypoint-initdb.d/init-replication.sh:ro
     command: postgres -c config_file=/etc/postgresql/postgresql.conf
     healthcheck:
       test: ['CMD', 'pg_isready', '-U', 'angama']
       interval: 5s
       retries: 10
+
+  # Read replica: DATABASE_REPLICA_URL=postgresql://angama:angama@db-replica:5432/angama docker compose --profile replica up
+  # Needs a db volume made after init-replication.sh was added.
+  db-replica:
+    image: postgres:17-alpine
+    profiles: [replica]
+    user: postgres
+    environment:
+      PGHOST: db
+      PGUSER: replicator
+      PGPASSWORD: replicator
+    volumes:
+      - pgreplica:/var/lib/postgresql/data
+      - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./postgres/replica.sh:/replica.sh:ro
+    entrypoint: ['bash', '/replica.sh', '-c', 'config_file=/etc/postgresql/postgresql.conf']
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', 'localhost']
+      interval: 5s
+      retries: 10
+    depends_on:
+      db:
+        condition: service_healthy
 
   # Only when the servers want more connections than PostgreSQL allows:
   # DB_ADDRESS=pgbouncer:6432 docker compose --profile pgbouncer up
@@ -89,6 +113,7 @@ services:
       RABBITMQ_URL: amqp://angama:angama@rabbitmq:5672
       PORT: 3000
       TRUST_PROXY: 1
+      DATABASE_REPLICA_URL: ${DATABASE_REPLICA_URL:-}
       SHARED_UPLOADS: 'true' # all servers use the uploads volume below
     volumes:
       - uploads:/app/uploads
@@ -116,4 +141,5 @@ services:
 
 volumes:
   pgdata:
+  pgreplica:
   uploads:

@@ -1,6 +1,7 @@
 import type { CacheService } from '../../cache/cache.service.js';
 import { encodeCursor } from '../../common/cursor.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
+import type { ReadService } from '../../prisma/read.service.js';
 import type { ClubFiltersDto } from '../dto/club-filters.dto.js';
 import { FindClubsHandler } from './find-clubs.handler.js';
 import { FindClubsQuery } from './find-clubs.query.js';
@@ -8,15 +9,17 @@ import { FindClubsQuery } from './find-clubs.query.js';
 describe('FindClubsHandler', () => {
   const prisma = { $queryRaw: vi.fn() };
   const cache = { remember: vi.fn() };
+  const reads = { read: vi.fn() };
   let handler: FindClubsHandler;
 
   const firstCallValues = () => prisma.$queryRaw.mock.calls[0].slice(1);
 
   beforeEach(() => {
     vi.resetAllMocks();
+    reads.read.mockImplementation((_key, work) => work(prisma));
     prisma.$queryRaw.mockResolvedValue([]);
     cache.remember.mockImplementation((_group, _key, _ttl, load) => load());
-    handler = new FindClubsHandler(prisma as unknown as PrismaService, cache as unknown as CacheService);
+    handler = new FindClubsHandler(prisma as unknown as PrismaService, cache as unknown as CacheService, reads as unknown as ReadService);
   });
 
   describe('execute', () => {
