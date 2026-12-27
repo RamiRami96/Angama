@@ -40,6 +40,18 @@ export class CacheService implements OnApplicationShutdown {
         await this.redis.incr(`${group}:version`).catch(() => undefined);
     }
 
+    // INCR and PEXPIRE in one script: a crash between them would leave a counter that never expires.
+    async count(key: string, ttlMs: number) {
+        const [count, msLeft] = (await this.redis.eval(
+            `local count = redis.call('INCR', KEYS[1])
+            if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
+            return { count, redis.call('PTTL', KEYS[1]) }`,
+            1, key, ttlMs,
+        )) as [number, number];
+
+        return { count, msLeft };
+    }
+
     publish(channel: string, message: string) {
         return this.redis.publish(channel, message);
     }

@@ -1,6 +1,6 @@
 import { HttpStatus, INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { closeTestApp, createTestApp, resetDb } from './helpers.js';
+import { closeTestApp, createTestApp, resetDb, resetRateLimits } from './helpers.js';
 
 describe('Security (e2e)', () => {
   describe('headers', () => {
@@ -34,8 +34,8 @@ describe('Security (e2e)', () => {
   describe('rate limiting', () => {
     let app: INestApplication;
 
-    // A new app for every test, so request counts start from zero.
     beforeEach(async () => {
+      await resetRateLimits();
       process.env.THROTTLE_DISABLED = 'false';
       app = await createTestApp();
       await resetDb(app);
@@ -87,6 +87,35 @@ describe('Security (e2e)', () => {
 
       expect(statuses.slice(0, 100).every((status) => status === HttpStatus.UNAUTHORIZED)).toBe(true);
       expect(statuses[100]).toBe(HttpStatus.TOO_MANY_REQUESTS);
+    });
+
+    it('counts the requests to all servers together', async () => {
+      const second = await createTestApp();
+
+      try {
+        for (let i = 0; i < 5; i++) await wrongLogin().expect(HttpStatus.UNAUTHORIZED);
+
+        await request(second.getHttpServer()).post('/v1/auth/login').send({ email: 'nobody@test.dev', password: 'wrong-password' })
+          .expect(HttpStatus.TOO_MANY_REQUESTS);
+      } finally {
+        await closeTestApp(second);
+      }
+    });
+
+    it('still limits each server when Redis does not work', async () => {
+      const original = process.env.REDIS_URL;
+      process.env.REDIS_URL = 'redis://127.0.0.1:1'; // nothing listens here
+      const brokenApp = await createTestApp();
+      process.env.REDIS_URL = original;
+      const login = () => request(brokenApp.getHttpServer()).post('/v1/auth/login').send({ email: 'nobody@test.dev', password: 'wrong-password' });
+
+      try {
+        for (let i = 0; i < 5; i++) await login().expect(HttpStatus.UNAUTHORIZED);
+
+        await login().expect(HttpStatus.TOO_MANY_REQUESTS);
+      } finally {
+        await closeTestApp(brokenApp);
+      }
     });
   });
 });
