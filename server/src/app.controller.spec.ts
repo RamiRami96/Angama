@@ -1,15 +1,18 @@
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { GracefulShutdown } from './common/graceful-shutdown.js';
 import type { PrismaService } from './prisma/prisma.service.js';
 
 describe('AppController', () => {
   const prisma = { $queryRaw: vi.fn(), pool: { totalCount: 10, idleCount: 0, waitingCount: 3 } };
+  let shutdown: { shuttingDown: boolean };
   let appController: AppController;
 
   beforeEach(() => {
     vi.resetAllMocks();
     prisma.$queryRaw.mockResolvedValue([]);
-    appController = new AppController(new AppService(), prisma as unknown as PrismaService);
+    shutdown = { shuttingDown: false };
+    appController = new AppController(new AppService(), prisma as unknown as PrismaService, shutdown as GracefulShutdown);
   });
 
   describe('root', () => {
@@ -53,17 +56,30 @@ describe('AppController', () => {
     });
   });
 
-  describe('health', () => {
+  describe('live', () => {
+    it('says ok without asking the database, so an outage there does not restart every server', () => {
+      expect(appController.live()).toEqual({ status: 'ok' });
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('ready', () => {
     it('says ok while the database answers', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([{ '?column?': 1 }]);
 
-      await expect(appController.health()).resolves.toEqual({ status: 'ok' });
+      await expect(appController.ready()).resolves.toEqual({ status: 'ok' });
     });
 
     it('fails when the database does not answer', async () => {
       prisma.$queryRaw.mockRejectedValueOnce(new Error('connection refused'));
 
-      await expect(appController.health()).rejects.toThrow('connection refused');
+      await expect(appController.ready()).rejects.toThrow('connection refused');
+    });
+
+    it('fails while the server shuts down, though the database answers', async () => {
+      shutdown.shuttingDown = true;
+
+      await expect(appController.ready()).rejects.toThrow('The server is shutting down');
     });
   });
 });

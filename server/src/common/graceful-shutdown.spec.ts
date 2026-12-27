@@ -12,6 +12,7 @@ describe('GracefulShutdown', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
   });
 
   it('stops accepting connections and waits until the server has closed, closing idle connections meanwhile', async () => {
@@ -27,6 +28,22 @@ describe('GracefulShutdown', () => {
     closed();
     await waiting;
     expect(done).toBe(true);
+  });
+
+  it('first keeps answering for SHUTDOWN_DELAY_MS, so the load balancer can see that it is not ready', async () => {
+    vi.stubEnv('SHUTDOWN_DELAY_MS', '5000');
+    server.close.mockImplementation((callback: () => void) => callback());
+    const shutdown = new GracefulShutdown(host);
+    expect(shutdown.shuttingDown).toBe(false);
+
+    const waiting = shutdown.beforeApplicationShutdown();
+    await vi.advanceTimersByTimeAsync(4900);
+    expect(shutdown.shuttingDown).toBe(true);
+    expect(server.close).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(100);
+    await waiting;
+    expect(server.close).toHaveBeenCalled();
   });
 
   it('gives up after 8 seconds', async () => {

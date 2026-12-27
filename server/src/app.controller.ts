@@ -1,8 +1,9 @@
-import { Controller, Get, Res, VERSION_NEUTRAL, Version } from '@nestjs/common';
+import { Controller, Get, Res, ServiceUnavailableException, VERSION_NEUTRAL, Version } from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiExcludeEndpoint } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { AppService } from './app.service.js';
+import { GracefulShutdown } from './common/graceful-shutdown.js';
 import { dbPool, deadRows, oldestTransaction, outboxOldest, register } from './metrics/metrics.js';
 import { PrismaService } from './prisma/prisma.service.js';
 
@@ -11,6 +12,7 @@ export class AppController {
   constructor(
     private readonly appService: AppService,
     private readonly prisma: PrismaService,
+    private readonly shutdown: GracefulShutdown,
   ) {}
 
   @Get()
@@ -20,11 +22,21 @@ export class AppController {
     return this.appService.getHello();
   }
 
-  @Get('health')
+  @Get('live')
   @Version(VERSION_NEUTRAL)
   @SkipThrottle()
   @ApiExcludeEndpoint()
-  async health() {
+  live() {
+    return { status: 'ok' };
+  }
+
+  @Get(['ready', 'health'])
+  @Version(VERSION_NEUTRAL)
+  @SkipThrottle()
+  @ApiExcludeEndpoint()
+  async ready() {
+    if (this.shutdown.shuttingDown) throw new ServiceUnavailableException('The server is shutting down');
+
     await this.prisma.$queryRaw`SELECT 1`;
 
     return { status: 'ok' };

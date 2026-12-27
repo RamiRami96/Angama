@@ -51,8 +51,8 @@ describe('Avatars and health check (e2e)', () => {
   });
 
   describe('health check', () => {
-    it('answers 200 without a token or a version while the database works', async () => {
-      const res = await request(app.getHttpServer()).get('/health').expect(HttpStatus.OK);
+    it.each(['/live', '/ready', '/health'])('answers 200 on %s without a token or a version', async (path) => {
+      const res = await request(app.getHttpServer()).get(path).expect(HttpStatus.OK);
 
       expect(res.body).toEqual({ status: 'ok' });
     });
