@@ -7,8 +7,10 @@ describe('CleanupService', () => {
 
     await new CleanupService(prisma as unknown as PrismaService).run();
 
-    const tables = prisma.$executeRaw.mock.calls.map(([sql]) => sql.join('').match(/FROM "(\w+)"/)?.[1]).filter(Boolean);
-    expect(tables).toEqual(['RefreshToken', 'EmailToken', 'Outbox', 'ProcessedMessage', 'Notification']);
+    const statements = prisma.$executeRaw.mock.calls.map(([sql]) => sql.join(''));
+    const tables = statements.map((sql) => sql.match(/FROM "(\w+)"/)?.[1]).filter(Boolean);
+    expect(tables).toEqual(['RefreshToken', 'EmailToken', 'Outbox', 'ProcessedMessage']);
+    expect(statements).toContain('SELECT notification_partitions()');
     expect(prisma.$transaction).toHaveBeenCalledTimes(5);
   });
 });

@@ -7,10 +7,26 @@ services:
       POSTGRES_DB: angama
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    command: postgres -c config_file=/etc/postgresql/postgresql.conf
     healthcheck:
       test: ['CMD', 'pg_isready', '-U', 'angama']
       interval: 5s
       retries: 10
+
+  # Only when the servers want more connections than PostgreSQL allows:
+  # DB_ADDRESS=pgbouncer:6432 docker compose --profile pgbouncer up
+  # Migrations always connect to db directly.
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.26.2-p0
+    profiles: [pgbouncer]
+    volumes:
+      - ./pgbouncer/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ./pgbouncer/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    depends_on:
+      db:
+        condition: service_healthy
 
   redis:
     image: redis:8-alpine
@@ -68,7 +84,7 @@ services:
       replicas: 3
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://angama:angama@db:5432/angama
+      DATABASE_URL: postgresql://angama:angama@${DB_ADDRESS:-db:5432}/angama
       REDIS_URL: redis://redis:6379
       RABBITMQ_URL: amqp://angama:angama@rabbitmq:5672
       PORT: 3000
@@ -89,7 +105,7 @@ services:
       disable: true
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://angama:angama@db:5432/angama
+      DATABASE_URL: postgresql://angama:angama@${DB_ADDRESS:-db:5432}/angama
       RABBITMQ_URL: amqp://angama:angama@rabbitmq:5672
       OTEL_SERVICE_NAME: angama-worker
     depends_on:

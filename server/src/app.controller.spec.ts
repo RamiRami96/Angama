@@ -49,6 +49,15 @@ describe('AppController', () => {
       expect(text).toContain('db_dead_rows{table="Outbox"} 12');
     });
 
+    it('shows how many connections PostgreSQL has and allows', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([{ used: 41, max: 100 }]);
+
+      const text = await appController.metrics(res as never);
+
+      expect(text).toContain('db_connections{state="used"} 41');
+      expect(text).toContain('db_connections{state="max"} 100');
+    });
+
     it('still answers when the database does not', async () => {
       prisma.$queryRaw.mockImplementation(() => Promise.reject(new Error('down')));
 

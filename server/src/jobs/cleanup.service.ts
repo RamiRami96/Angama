@@ -13,7 +13,7 @@ export class CleanupService {
         await this.remove(this.prisma.$executeRaw`DELETE FROM "EmailToken" WHERE "expiresAt" < (NOW() AT TIME ZONE 'UTC')`);
         await this.remove(this.prisma.$executeRaw`DELETE FROM "Outbox" WHERE "publishedAt" < (NOW() AT TIME ZONE 'UTC') - INTERVAL '7 days'`);
         await this.remove(this.prisma.$executeRaw`DELETE FROM "ProcessedMessage" WHERE "processedAt" < (NOW() AT TIME ZONE 'UTC') - INTERVAL '7 days'`);
-        await this.remove(this.prisma.$executeRaw`DELETE FROM "Notification" WHERE "createdAt" < (NOW() AT TIME ZONE 'UTC') - INTERVAL '90 days'`);
+        await this.remove(this.prisma.$executeRaw`SELECT notification_partitions()`);
     }
 
     private async remove(rows: Prisma.PrismaPromise<number>) {

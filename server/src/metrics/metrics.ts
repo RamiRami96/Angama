@@ -36,4 +36,10 @@ export const deadRows = new Gauge({
     labelNames: ['table'],
 });
 
+export const dbConnections = new Gauge({
+    name: 'db_connections',
+    help: 'Connections of all programs to PostgreSQL (used) and its max_connections (max)',
+    labelNames: ['state'],
+});
+
 export { register };

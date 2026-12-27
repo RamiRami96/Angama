@@ -51,6 +51,8 @@ describe('Metrics (e2e)', () => {
 
     expect(Number(text.match(/^db_oldest_transaction_seconds (\S+)/m)?.[1])).toBeGreaterThan(1);
     expect(text).toMatch(/^db_dead_rows\{table="Outbox"\} \d+/m);
+    expect(text).toMatch(/^db_connections\{state="used"\} [1-9]/m);
+    expect(text).toMatch(/^db_connections\{state="max"\} [1-9]/m);
   });
 
   it('counts requests by the route pattern, never by the real id', async () => {

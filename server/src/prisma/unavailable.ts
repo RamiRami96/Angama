@@ -11,5 +11,6 @@ export function isUnavailable(error: unknown): boolean {
     const { code, message, meta } = (error as PrismaError) ?? {};
 
     return CODES.includes(meta?.driverAdapterError?.cause?.originalCode ?? code ?? '')
-        || !!message?.includes('timeout exceeded when trying to connect'); // the pool has no code for this
+        || !!message?.includes('timeout exceeded when trying to connect') // the pool has no code for this
+        || !!message?.includes('query_wait_timeout'); // PgBouncer's pool is full
 }

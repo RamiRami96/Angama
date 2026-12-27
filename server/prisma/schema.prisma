@@ -136,8 +136,9 @@ model ProcessedMessage {
   @@index([processedAt])
 }
 
+// Partitioned by month of createdAt (see the notification_parts migrations)
 model Notification {
-  id        String    @id @default(uuid())
+  id        String    @default(uuid())
   userId    String
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   type      String
@@ -145,6 +146,7 @@ model Notification {
   readAt    DateTime?
   createdAt DateTime  @default(now())
 
+  @@id([id, createdAt])
   @@index([userId, createdAt])
 }
 

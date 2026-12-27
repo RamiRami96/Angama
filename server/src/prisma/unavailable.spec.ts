@@ -9,6 +9,7 @@ describe('isUnavailable', () => {
     raw('53300'),
     Object.assign(new Error('no transaction'), { code: 'P2028' }),
     new Error('timeout exceeded when trying to connect'),
+    new Error('Raw query failed. Code: `08P01`. Message: `query_wait_timeout`'),
   ])('says yes when the database is busy: %s', (error) => {
     expect(isUnavailable(error)).toBe(true);
   });

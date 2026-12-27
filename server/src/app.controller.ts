@@ -4,7 +4,7 @@ import { ApiExcludeEndpoint } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { AppService } from './app.service.js';
 import { GracefulShutdown } from './common/graceful-shutdown.js';
-import { dbPool, deadRows, oldestTransaction, outboxOldest, register } from './metrics/metrics.js';
+import { dbConnections, dbPool, deadRows, oldestTransaction, outboxOldest, register } from './metrics/metrics.js';
 import { PrismaService } from './prisma/prisma.service.js';
 
 @Controller()
@@ -72,6 +72,16 @@ export class AppController {
     `.catch(() => []);
 
     for (const { name, dead } of tables) deadRows.set({ table: name }, dead);
+
+    const connections = await this.prisma.$queryRaw<{ used: number; max: number }[]>`
+      SELECT COUNT(*)::int AS used, current_setting('max_connections')::int AS max
+      FROM pg_stat_activity WHERE backend_type = 'client backend'
+    `.catch(() => []);
+
+    for (const { used, max } of connections) {
+      dbConnections.set({ state: 'used' }, used);
+      dbConnections.set({ state: 'max' }, max);
+    }
 
     res.type(register.contentType);
 

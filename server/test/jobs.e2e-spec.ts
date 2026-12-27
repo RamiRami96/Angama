@@ -36,11 +36,15 @@ describe('Cleanup job (e2e)', () => {
         (gen_random_uuid(), 'mail', '{}', ${utc}),
         (gen_random_uuid(), 'mail', '{}', NULL);
       INSERT INTO "ProcessedMessage" (id, "processedAt") VALUES ('old', ${utc} - INTERVAL '8 days'), ('new', ${utc});
+      INSERT INTO "Notification" (id, "userId", type, data, "createdAt") VALUES
+        ('old', '${user.id}', 'x', '{}', ${utc} - INTERVAL '91 days'),
+        ('kept', '${user.id}', 'x', '{}', ${utc} - INTERVAL '89 days');
     `);
 
     await new CleanupService(prisma).run();
 
     expect([await count('RefreshToken'), await count('EmailToken'), await count('Outbox'), await count('ProcessedMessage')]).toEqual([1, 1, 2, 1]);
+    expect(await prisma.$queryRaw`SELECT id FROM "Notification"`).toEqual([{ id: 'kept' }]);
     await prisma.$executeRaw`DELETE FROM "Outbox"`;
     await prisma.$executeRaw`DELETE FROM "ProcessedMessage"`;
   });

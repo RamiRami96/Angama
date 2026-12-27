@@ -121,8 +121,21 @@ Each process (every API server and every worker) has its own pool, set in `src/p
 
 - **Pool size:** (servers + workers) × `DB_POOL_MAX` must stay below PostgreSQL's `max_connections` (100 by default), with some left for migrations and `psql`. During a deploy old and new servers run together, so count both.
 - **In a `$transaction` use only `tx`.** `this.prisma` there takes a second connection, and a full pool then waits for itself.
-- **PgBouncer** is needed only when the processes together want too many connections. In transaction mode it does not pass these start settings on: list them in its `ignore_startup_parameters`, and set them, with `timezone`, on the role instead (`ALTER ROLE angama SET statement_timeout = '5s'`). Not tried in this project.
+- **PgBouncer** is needed only when the processes together want too many connections: `DB_ADDRESS=pgbouncer:6432 docker compose --profile pgbouncer up`. All clients then share 20 real connections. It does not pass on the start settings above, so `pgbouncer/pgbouncer.ini` sets them again: change both together. Migrations connect to PostgreSQL directly. Measured with 200 clients at once: without it `too many clients already`, with it no errors.
+- `db_connections` shows the connections PostgreSQL has and allows, and the alert `TooManyConnections` fires above 80%.
 - `GET /metrics` shows `db_pool_connections` of the API server (`total`, `idle`, `waiting`), and the alert `DatabasePoolFull` fires when requests keep waiting.
+
+### PostgreSQL settings and slow queries
+- `postgres/postgresql.conf` is for a server with 4 GB of memory; Docker uses it. With more memory, raise `shared_buffers` (25%) and `effective_cache_size` (75%).
+- `psql "$DATABASE_URL" -f postgres/slow-queries.sql` lists the queries that cost the most in total. It needs `pg_stat_statements` in `shared_preload_libraries` (then a restart) and `CREATE EXTENSION pg_stat_statements` as a superuser. Docker does both for a new volume; in an old one, create the extension by hand.
+- **Measured** with 100,000 clubs and 1,000,000 applications, 400 actions a second: PostgreSQL used about 10% of one core and the API over 80%. So add API servers first. At this size the new settings and PgBouncer made no clear difference in speed.
+- **Known slow case:** a search that finds nothing takes about 50 ms. PostgreSQL expects to fill the page quickly by reading clubs by date, and reads them all.
+
+### Notification partitions
+`Notification` is split by month of `createdAt`. Old months are removed with `DROP TABLE`: 13 ms for 225,000 rows, against 1,074 ms with `DELETE`, and no dead rows.
+- The nightly cleanup calls `notification_partitions()`: it creates this month and the next two, and drops a month when all of it is older than 90 days. So a notification lives 90 to about 120 days.
+- `Notification_legacy` is the table from before the split. `Notification_default` takes rows whose month has no partition, for example when no worker runs; the function moves them when it creates that month.
+- The primary key is `(id, createdAt)`, because a partitioned table needs the partition column in it. It does not make reads faster here: they go by `userId` and look into every partition.
 
 ### Dead rows and VACUUM
 `UPDATE` and `DELETE` leave the old row version in the table. Autovacuum removes it, but only when no open transaction could still see it.
@@ -175,7 +188,7 @@ worker consumer: queue "mail" → skip ids in "ProcessedMessage" → MailService
 - **Dead letters:** `mail.dead` and `push.dead` keep failed messages. Fix the cause, then `pnpm replay mail` (or `push`; needs `pnpm build` and `RABBITMQ_URL`) moves them back for new attempts. In Docker: `docker compose exec worker node scripts/replay-dead.mjs mail`. Prometheus alert `DeadLetters` fires when one is not empty.
 - **Reconnect:** the worker reconnects every 3 s after a dropped connection.
 - **Scaling:** run more workers (`docker compose up --scale worker=3`). A worker takes at most 10 jobs from a queue at a time, so the others get work too.
-- **Cleanup:** daily at 03:00 (the worker's time zone): expired refresh and email tokens, outbox and processed rows older than 7 days, and notifications older than 90 days.
+- **Cleanup:** daily at 03:00 (the worker's time zone): expired refresh and email tokens, outbox and processed rows older than 7 days, and the partitions of old notifications.
 
 ### Notifications
 A new request notifies the host; approve or decline notifies the guest (saved in the same SQL statement as the change). `GET /v1/me/notifications` returns the latest 50 and the unread count; `POST /v1/me/notifications/read` marks all read. The app shows them on a Notifications screen (row on the Profile tab) and polls every 15 s, since React Native has no `EventSource`. 
