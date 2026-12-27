@@ -42,16 +42,38 @@ services:
       db:
         condition: service_healthy
 
+  nginx:
+    image: nginx:1.31-alpine
+    ports:
+      - '3000:80'
+    volumes:
+      - ./nginx/docker.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/proxy.conf:/etc/nginx/proxy.conf:ro
+    depends_on:
+      server:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v3.0.0
+    ports:
+      - '9090:9090'
+    volumes:
+      - ./monitoring/prometheus.docker.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+
+  # No ports: only nginx is reachable from outside.
   server:
     build: .
-    ports:
-      - '3000:3000'
+    deploy:
+      replicas: 3
     env_file: .env
     environment:
       DATABASE_URL: postgresql://angama:angama@db:5432/angama
       REDIS_URL: redis://redis:6379
       RABBITMQ_URL: amqp://angama:angama@rabbitmq:5672
       PORT: 3000
+      TRUST_PROXY: 1
+      SHARED_UPLOADS: 'true' # all servers use the uploads volume below
     volumes:
       - uploads:/app/uploads
     depends_on:

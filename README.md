@@ -49,14 +49,14 @@ Run commands in `server/` (pnpm). Needs PostgreSQL, and Redis for the cache. Set
 
 ### Security
 - `helmet` headers on every response.
-- Rate limit: 100 requests a minute per IP, 5 a minute on login, register and the password routes. Over the limit: `429` with `Retry-After`. Counters are in memory.
+- Rate limit: 100 requests a minute per IP, 5 a minute on login, register and the password routes. Over the limit: `429` with `Retry-After`. All servers count together in Redis, in a window that starts with the first request; if Redis is down, each server counts on its own.
 - `register` and `login` return `token` (15 minutes, change with `JWT_ACCESS_TTL`) and `refreshToken` (30 days, one use). `POST /auth/refresh` gives a new pair; reusing an old refresh token closes all sessions of that user. `POST /auth/logout` ends one session. Only a SHA-256 hash is stored.
 
 ### API docs and versions
 Open http://localhost:3000/docs and press **Authorize** with the `token` from login (JSON at `/docs/json`). Every route is under `/v1`; for a breaking change add `@Version('2')` and keep `/v1`. New routes need `@ApiOperation({ summary })`, `@ApiProperty` on DTOs and their responses; a test fails otherwise.
 
 ### Cache
-`GET /v1/clubs` is cached in Redis for 30 s per user and filter set (`REDIS_URL`, default `redis://localhost:6379`). Every club, application or organizer-name change raises `clubs:version`, which is part of every key. Redis down = answers come from the database. Code that changes the list must call `cache.invalidate(CLUBS_CACHE)`.
+`GET /v1/clubs` is cached in Redis for 30 s per filter set and shared by all users (`REDIS_URL`, default `redis://localhost:6379`). Only `myStatus` is read from PostgreSQL for each user. A new or deleted club, an approval, someone leaving, and a profile change or account deletion raise `clubs:version`, which is part of every key. Applying, withdrawing and declining do not, because they take no seat. Redis down = answers come from the database. Code that changes the list must call `cache.invalidate(CLUBS_CACHE)`.
 
 ### Club search
 `GET /v1/clubs?search=` uses two GIN indexes: `pg_trgm` on `Club.searchText` (any part of the title, place or host name) and `tsvector` on `Club.searchVector` (English word forms in the title and description). Triggers keep `searchText` right when a club changes or a host is renamed; `searchVector` is a generated column. Text of 1 or 2 letters cannot use the trigram index, so it reads the whole table. Do not use `RETURNING *` on `Club`: it would return these columns too.
@@ -81,9 +81,11 @@ Do not `SELECT` to check that something is free and then write: another request 
 `DELETE /v1/me` with `{ "password": "..." }` removes the user and, through `ON DELETE CASCADE`, their club with its requests, their own requests, notifications, push tokens and refresh tokens, then the photo in storage. It cannot be undone. A wrong password gives `403` (not `401`, which the app treats as "signed out"). In the app: Edit profile → Delete account. Mails already waiting in the outbox are still sent, and then removed after 7 days.
 
 ### Health and avatars
-`GET /health` (no token, no `/v1`, no rate limit) answers `200` while PostgreSQL answers `SELECT 1`. Use it for the load balancer and Docker. Redis is not checked.
+No token, no `/v1`, no rate limit:
+- `GET /live`: the process runs. Docker uses it to decide if a container is healthy. It does not ask PostgreSQL, so a database outage does not restart every server.
+- `GET /ready` (also `/health`): PostgreSQL answers `SELECT 1` and the server is not shutting down. For a load balancer that polls. Redis is not checked.
 
-`POST /v1/me/avatar` stores the picture as `avatars/<uuid>.<ext>` and saves its address in `User.avatarUrl`. **Without `S3_BUCKET` files go to `server/uploads/` and are served at `PUBLIC_URL/uploads/...`** (default `http://localhost:3000`): fine for development, lost when a container is replaced. For S3, R2 or MinIO set:
+`POST /v1/me/avatar` stores the picture as `avatars/<uuid>.<ext>` and saves its address in `User.avatarUrl`. **Without `S3_BUCKET` files go to `server/uploads/` and are served at `PUBLIC_URL/uploads/...`** (default `http://localhost:3000`): fine for development, but other servers cannot see them. So with `NODE_ENV=production` the API does not start without `S3_BUCKET` and `S3_PUBLIC_URL`, unless `SHARED_UPLOADS=true` says that all servers use one folder. For S3, R2 or MinIO set:
 
 | Variable | Meaning |
 | --- | --- |
@@ -138,7 +140,23 @@ Old servers keep running while `prisma migrate deploy` works, so a migration mus
 - **Time:** use `TIMESTAMPTZ` for new columns (`@db.Timestamptz(3)`). The app's sessions run in UTC, so `CURRENT_TIMESTAMP` is right in the old `TIMESTAMP` columns too.
 
 ### Docker
-`docker compose up --build` starts: `db` (PostgreSQL 17, volume `pgdata`, not published), `redis`, `rabbitmq`, `migrate` (runs `prisma migrate deploy` once), `server` (port 3000, avatars in the `uploads` volume) and `worker` (see below, no port). `docker compose down` keeps data, add `-v` to delete it. `server/.env` is passed in and needs `JWT_SECRET`; its `DATABASE_URL`, `REDIS_URL`, `RABBITMQ_URL` and `PORT` are overridden. The compose password `angama` is for development only. **Not run with a real Docker yet**: only the steps (install with the Dockerfile's pnpm and the lockfile, `prisma generate`, build, migrate, start) were run on the host.
+`docker compose up --build` starts: `db` (PostgreSQL 17, volume `pgdata`, not published), `redis`, `rabbitmq`, `migrate` (runs `prisma migrate deploy` once), `nginx` (port 3000), 3 × `server` (no port, avatars in the shared `uploads` volume), `worker` (see below, no port) and `prometheus` (port 9090, finds every server through Docker's DNS). `docker compose down` keeps data, add `-v` to delete it. `server/.env` is passed in and needs `JWT_SECRET`; its `DATABASE_URL`, `REDIS_URL`, `RABBITMQ_URL` and `PORT` are overridden. The compose password `angama` is for development only. **Not run with a real Docker yet**: only the steps (install with the Dockerfile's pnpm and the lockfile, `prisma generate`, build, migrate, start) were run on the host.
+
+### Several API servers
+nginx shares the requests between the servers. If one is down, it tries the next, and never repeats a `POST` that a server already got. In Docker: `docker compose up --build --scale server=5`. Without Docker:
+
+```bash
+brew install nginx
+pnpm build
+for port in 3011 3012 3013; do PORT=$port TRUST_PROXY=1 pnpm start:prod & done
+nginx -p . -c nginx/local.conf     # http://localhost:3000
+```
+- **Nothing may live in one server's memory or on its disk:** rate limits, the cache and live events are in Redis, avatars in S3 or a shared folder, sessions in the token and PostgreSQL.
+- **Measured:** 3 servers, 340 requests a second (`GET` only); one stopped with `SIGTERM` and one with `SIGKILL`: 0 of 8,280 requests failed.
+- **Passwords** are hashed by native `bcrypt` on other threads, so a login does not stop the other requests of its server.
+- **`/metrics`** answers `404` through nginx. Prometheus must list the servers themselves.
+- **`SHUTDOWN_DELAY_MS`** (default 0): how long `/ready` fails before the port closes. nginx does not need it. A load balancer that polls does; then give the container more than this + 8 s to stop.
+- Before you add servers, check **Pool size** under Database connections.
 
 ### Background jobs
 A second process, the **worker** (`pnpm build`, then `pnpm start:prod` and `pnpm start:worker`), sends the mails. RabbitMQ is optional: without `RABBITMQ_URL` mails are sent directly and no worker is needed. With it (`brew install rabbitmq`, `RABBITMQ_URL=amqp://localhost:5672`), mails wait in the outbox until a worker runs.
@@ -156,7 +174,7 @@ worker consumer: queue "mail" → skip ids in "ProcessedMessage" → MailService
 - **Idempotency:** finished message ids are saved, repeats skipped. A crash between sending and saving can still send one mail twice.
 - **Dead letters:** `mail.dead` and `push.dead` keep failed messages. Fix the cause, then `pnpm replay mail` (or `push`; needs `pnpm build` and `RABBITMQ_URL`) moves them back for new attempts. In Docker: `docker compose exec worker node scripts/replay-dead.mjs mail`. Prometheus alert `DeadLetters` fires when one is not empty.
 - **Reconnect:** the worker reconnects every 3 s after a dropped connection.
-- **Scaling:** run more workers (`docker compose up --scale worker=3`).
+- **Scaling:** run more workers (`docker compose up --scale worker=3`). A worker takes at most 10 jobs from a queue at a time, so the others get work too.
 - **Cleanup:** daily at 03:00 (the worker's time zone): expired refresh and email tokens, outbox and processed rows older than 7 days, and notifications older than 90 days.
 
 ### Notifications
@@ -176,6 +194,7 @@ All off until set, and they need `--import ./dist/instrument.js` (`pnpm start:pr
 | --- | --- |
 | `DATABASE_URL`, `JWT_SECRET` | Required; the server names the missing ones and does not start |
 | `CORS_ORIGINS` | Comma-separated web origins allowed in a browser. Not set = no CORS headers (the mobile app does not need them) |
+| `S3_BUCKET`, `S3_PUBLIC_URL` | Required for the API when `NODE_ENV=production`, or set `SHARED_UPLOADS=true` (see Health and avatars) |
 | `TRUST_PROXY` | Number of proxies in front of the server (`1` behind one load balancer). Without it **all users share one rate limit** |
 
 On `SIGTERM` or `SIGINT` the server closes live streams, waits up to 8 s for running requests, closes PostgreSQL, Redis and RabbitMQ, and exits (`docker compose` waits 10 s). There is no roles guard on purpose: every permission is "you own this" and there is no admin role.

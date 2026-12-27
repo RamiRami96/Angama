@@ -26,7 +26,7 @@ groups:
           summary: Requests wait for a database connection, look for slow queries before you raise DB_POOL_MAX
 
       - alert: LongTransaction
-        expr: db_oldest_transaction_seconds > 300
+        expr: max(db_oldest_transaction_seconds) > 300
         for: 1m
         annotations:
           summary: A transaction is open for over 5 minutes and VACUUM cannot clean up, find it in pg_stat_activity
@@ -38,7 +38,7 @@ groups:
           summary: Failed messages wait in a .dead queue, check the logs and run pnpm replay <queue>
 
       - alert: OutboxStuck
-        expr: outbox_oldest_unpublished_seconds > 300
+        expr: max(outbox_oldest_unpublished_seconds) > 300
         for: 1m
         annotations:
           summary: Mail or push has waited over 5 minutes in the outbox, check that the worker and RabbitMQ run

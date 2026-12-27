@@ -1,0 +1,22 @@
+global:
+  scrape_interval: 15s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  # Docker's DNS returns the address of every server, also after --scale.
+  - job_name: angama
+    metrics_path: /metrics
+    dns_sd_configs:
+      - names: ['server']
+        type: A
+        port: 3000
+        refresh_interval: 15s
+
+  - job_name: rabbitmq
+    metrics_path: /metrics/detailed
+    params:
+      family: [queue_coarse_metrics]
+    static_configs:
+      - targets: ['rabbitmq:15692']
