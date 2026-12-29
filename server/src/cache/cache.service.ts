@@ -1,5 +1,7 @@
 import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
 import { Redis } from 'ioredis';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { cacheLookups } from '../metrics/metrics.js';
 
 export const CLUBS_CACHE = 'clubs';
@@ -64,6 +66,36 @@ export class CacheService implements OnApplicationShutdown {
         )) as [number, number];
 
         return { count, msLeft };
+    }
+
+    // The next three throw when Redis does not work: their callers must not go on without an answer.
+
+    // Returns a function that gives the lock back, or null if somebody else kept it for the whole waitMs.
+    async lock(key: string, ttlMs: number, waitMs: number): Promise<(() => Promise<void>) | null> {
+        const owner = randomUUID();
+        const giveUpAt = Date.now() + waitMs;
+
+        while (!(await this.redis.set(key, owner, 'PX', ttlMs, 'NX'))) {
+            if (Date.now() >= giveUpAt) return null;
+
+            await sleep(50);
+        }
+
+        // Compare first: after ttlMs the lock may belong to somebody else. If Redis fails here, the lock ends by itself.
+        return async () => {
+            await this.redis.eval(
+                `if redis.call('GET', KEYS[1]) == ARGV[1] then redis.call('DEL', KEYS[1]) end`,
+                1, key, owner,
+            ).catch(() => undefined);
+        };
+    }
+
+    async mark(key: string, ttlSeconds: number) {
+        await this.redis.set(key, 1, 'EX', ttlSeconds);
+    }
+
+    async isMarked(key: string) {
+        return (await this.redis.exists(key)) > 0;
     }
 
     publish(channel: string, message: string) {

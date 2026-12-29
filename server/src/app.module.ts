@@ -13,6 +13,7 @@ import { GracefulShutdown } from './common/graceful-shutdown.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ApplicationsModule } from './applications/applications.module.js';
 import { MeModule } from './me/me.module.js';
+import { TelegramModule } from './telegram/telegram.module.js';
 import { CacheService } from './cache/cache.service.js';
 import { CacheModule } from './cache/cache.module.js';
 import { RedisThrottlerStorage } from './common/redis-throttler.storage.js';
@@ -33,7 +34,7 @@ import { RequestLoggerMiddleware } from './common/request-logger.middleware.js';
     CqrsModule.forRoot(),
     CacheModule,
     ReadModule,
-    ClubsModule, PrismaModule, AuthModule, ApplicationsModule, MeModule],
+    ClubsModule, PrismaModule, AuthModule, ApplicationsModule, MeModule, TelegramModule],
   controllers: [AppController],
   providers: [
     AppService,

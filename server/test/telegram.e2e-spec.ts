@@ -1,0 +1,249 @@
+import { HttpStatus, INestApplication, Logger } from '@nestjs/common';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { Redis } from 'ioredis';
+import request from 'supertest';
+import { CacheService } from '../src/cache/cache.service.js';
+import { closeTestApp, createTestApp, resetRateLimits } from './helpers.js';
+
+const TOKEN = '123:very-secret-token';
+const SECRET = 'e2e-webhook-secret';
+
+type Call = { method: string; body: { chat_id?: number; text?: string } };
+type Answer = { status?: number; body?: object; delayMs?: number };
+
+// Stands in for api.telegram.org: keeps every message it gets and answers what the test asks for.
+class FakeTelegram {
+  sent: Call['body'][] = [];
+  answers: Answer[] = [];
+  busy = 0;
+  mostBusy = 0;
+  private server!: Server;
+
+  async start() {
+    this.server = createServer(async (req, res) => {
+      let text = '';
+      for await (const chunk of req) text += chunk;
+
+      const method = req.url!.split('/').pop();
+      const reply = (status: number, body: object) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+
+      if (method === 'getMe') return reply(200, { ok: true, result: { id: 1, is_bot: true, first_name: 'Test', username: 'test_bot' } });
+
+      const answer = this.answers.shift() ?? {};
+      this.busy++;
+      this.mostBusy = Math.max(this.mostBusy, this.busy);
+      if (answer.delayMs) await sleep(answer.delayMs);
+      this.busy--;
+
+      if (answer.status) return reply(answer.status, { ok: false, error_code: answer.status, description: 'Refused by the test', ...answer.body });
+
+      this.sent.push(JSON.parse(text));
+      reply(200, { ok: true, result: { message_id: 1, date: 0, chat: { id: 1, type: 'private' }, text: '' } });
+    });
+    await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve));
+
+    return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+  }
+
+  reset() {
+    Object.assign(this, { sent: [], answers: [], busy: 0, mostBusy: 0 });
+  }
+
+  stop() {
+    this.server.closeAllConnections();
+    return new Promise((resolve) => this.server.close(resolve));
+  }
+}
+
+let lastId = Date.now(); // Redis remembers the updates of the last run
+
+const startUpdate = (chatId = 42, type = 'private') => ({
+  update_id: ++lastId,
+  message: {
+    message_id: 1, date: 0, text: '/start',
+    from: { id: chatId, is_bot: false, first_name: 'Dana' },
+    chat: { id: chatId, type, first_name: 'Dana' },
+    entities: [{ type: 'bot_command', offset: 0, length: 6 }],
+  },
+});
+
+const send = (app: INestApplication, update: object, secret: string | null = SECRET) => {
+  const call = request(app.getHttpServer()).post('/telegram/webhook');
+
+  return (secret === null ? call : call.set('X-Telegram-Bot-Api-Secret-Token', secret)).send(update);
+};
+
+describe('Telegram bot switched off (e2e)', () => {
+  it('starts without a token, and the webhook does not exist', async () => {
+    vi.stubEnv('TELEGRAM_BOT_TOKEN', '');
+    const app = await createTestApp();
+
+    await send(app, startUpdate()).expect(HttpStatus.NOT_FOUND);
+
+    await closeTestApp(app);
+    vi.unstubAllEnvs();
+  });
+});
+
+describe('Telegram webhook (e2e)', () => {
+  const telegram = new FakeTelegram();
+  let app: INestApplication;
+  let second: INestApplication;
+
+  beforeAll(async () => {
+    vi.stubEnv('TELEGRAM_BOT_ENABLED', 'true');
+    vi.stubEnv('TELEGRAM_BOT_TOKEN', TOKEN);
+    vi.stubEnv('TELEGRAM_WEBHOOK_SECRET', SECRET);
+    vi.stubEnv('TELEGRAM_API_URL', await telegram.start());
+    app = await createTestApp();
+    second = await createTestApp();
+
+    // A server that has just started is not connected to Redis yet, and fails the first updates.
+    for (const server of [app, second]) await vi.waitFor(() => server.get(CacheService).isMarked('ready?'));
+  });
+
+  afterAll(async () => {
+    await closeTestApp(app);
+    await closeTestApp(second);
+    await telegram.stop();
+    vi.unstubAllEnvs();
+  });
+
+  beforeEach(() => telegram.reset());
+
+  it('answers /start', async () => {
+    await send(app, startUpdate(42)).expect(HttpStatus.OK);
+
+    expect(telegram.sent).toEqual([{ chat_id: 42, text: expect.stringContaining('äñgämä') }]);
+  });
+
+  it('works with a chat id that is larger than 32 bits', async () => {
+    await send(app, startUpdate(7_000_000_000)).expect(HttpStatus.OK);
+
+    expect(telegram.sent[0].chat_id).toBe(7_000_000_000);
+  });
+
+  it('rejects a wrong or missing secret', async () => {
+    await send(app, startUpdate(), 'wrong').expect(HttpStatus.UNAUTHORIZED);
+    await send(app, startUpdate(), null).expect(HttpStatus.UNAUTHORIZED);
+
+    expect(telegram.sent).toEqual([]);
+  });
+
+  it('answers once when the same update comes again', async () => {
+    const update = startUpdate();
+
+    await send(app, update).expect(HttpStatus.OK);
+    await send(second, update).expect(HttpStatus.OK);
+
+    expect(telegram.sent).toHaveLength(1);
+  });
+
+  it('answers once when two servers get the same update at the same moment', async () => {
+    const update = startUpdate();
+    telegram.answers = [{ delayMs: 200 }];
+
+    const results = await Promise.all([send(app, update), send(second, update)]);
+
+    expect(results.map((res) => res.status)).toEqual([HttpStatus.OK, HttpStatus.OK]);
+    expect(telegram.sent).toHaveLength(1);
+  });
+
+  it('can process an update again after it failed', async () => {
+    const update = startUpdate();
+    telegram.answers = [{ status: 500 }];
+
+    await send(app, update).expect(HttpStatus.INTERNAL_SERVER_ERROR);
+    expect(telegram.sent).toHaveLength(0);
+
+    await send(second, update).expect(HttpStatus.OK);
+    expect(telegram.sent).toHaveLength(1);
+  });
+
+  it('handles one chat one update at a time, on any server', async () => {
+    telegram.answers = [{ delayMs: 200 }, { delayMs: 200 }];
+
+    await Promise.all([send(app, startUpdate(42)).expect(HttpStatus.OK), send(second, startUpdate(42)).expect(HttpStatus.OK)]);
+
+    expect(telegram.sent).toHaveLength(2);
+    expect(telegram.mostBusy).toBe(1);
+  });
+
+  it('does not make other chats wait', async () => {
+    telegram.answers = [{ delayMs: 300 }, { delayMs: 300 }];
+
+    await Promise.all([send(app, startUpdate(42)).expect(HttpStatus.OK), send(second, startUpdate(43)).expect(HttpStatus.OK)]);
+
+    expect(telegram.mostBusy).toBe(2);
+  });
+
+  it('asks Telegram to come back when the chat stays busy, and does not count the update as done', async () => {
+    const redis = new Redis(process.env.REDIS_URL as string);
+    await redis.set('telegram:lock:77', 'another server', 'PX', 60_000);
+    const update = startUpdate(77);
+
+    await send(app, update).expect(HttpStatus.SERVICE_UNAVAILABLE);
+    expect(await redis.get('telegram:lock:77')).toBe('another server');
+
+    await redis.del('telegram:lock:77');
+    redis.disconnect();
+    await send(app, update).expect(HttpStatus.OK);
+    expect(telegram.sent).toHaveLength(1);
+  });
+
+  it('counts the update as done when the user has blocked the bot', async () => {
+    const update = startUpdate();
+    telegram.answers = [{ status: 403 }];
+
+    await send(app, update).expect(HttpStatus.OK);
+    await send(app, update).expect(HttpStatus.OK);
+
+    expect(telegram.sent).toHaveLength(0);
+  });
+
+  it('stays silent in groups and for updates it does not know', async () => {
+    await send(app, startUpdate(-100, 'group')).expect(HttpStatus.OK);
+    await send(app, { update_id: ++lastId, poll: {} }).expect(HttpStatus.OK);
+
+    expect(telegram.sent).toEqual([]);
+  });
+
+  it('is not held back by the limit for one IP address', async () => {
+    await resetRateLimits();
+    vi.stubEnv('THROTTLE_DISABLED', 'false');
+    const duplicate = startUpdate();
+
+    for (let i = 0; i < 105; i++) await send(app, duplicate).expect(HttpStatus.OK);
+
+    vi.stubEnv('THROTTLE_DISABLED', 'true');
+    await resetRateLimits();
+  });
+
+  it('fails without an answer when Redis is down, so Telegram sends the update again', async () => {
+    vi.stubEnv('REDIS_URL', 'redis://127.0.0.1:1');
+    const broken = await createTestApp();
+    vi.stubEnv('REDIS_URL', 'redis://localhost:6379/15');
+
+    await send(broken, startUpdate()).expect(HttpStatus.INTERNAL_SERVER_ERROR);
+    expect(telegram.sent).toEqual([]);
+
+    await closeTestApp(broken);
+  });
+
+  it('does not write the token to the log when Telegram cannot be reached', async () => {
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    vi.stubEnv('TELEGRAM_API_URL', 'http://127.0.0.1:1');
+    const offline = await createTestApp();
+    await vi.waitFor(() => offline.get(CacheService).isMarked('ready?'));
+
+    await send(offline, startUpdate()).expect(HttpStatus.INTERNAL_SERVER_ERROR);
+
+    expect(error).toHaveBeenCalled();
+    expect(JSON.stringify(error.mock.calls)).not.toContain(TOKEN);
+
+    error.mockRestore();
+    await closeTestApp(offline);
+  });
+});

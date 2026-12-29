@@ -21,6 +21,7 @@
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "replay": "node scripts/replay-dead.mjs",
+    "telegram": "node scripts/telegram.mjs",
     "start:worker": "node --import ./dist/instrument.js dist/worker"
   },
   "dependencies": {
@@ -48,6 +49,7 @@
     "bcrypt": "^6.0.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "grammy": "^1.48.1",
     "helmet": "^9.0.0",
     "install": "^0.13.0",
     "ioredis": "^6.2.0",
