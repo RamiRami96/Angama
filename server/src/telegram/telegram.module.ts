@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../prisma/prisma.module.js';
+import { SignUp } from './sign-up.js';
 import { TelegramBot } from './telegram.bot.js';
 import { TelegramController } from './telegram.controller.js';
 import { TelegramUpdates } from './telegram.updates.js';
@@ -9,6 +10,6 @@ import { TelegramUsers } from './telegram.users.js';
 @Module({
     imports: [PrismaModule],
     controllers: [TelegramController],
-    providers: [TelegramBot, TelegramUpdates, TelegramUsers],
+    providers: [SignUp, TelegramBot, TelegramUpdates, TelegramUsers],
 })
 export class TelegramModule {}

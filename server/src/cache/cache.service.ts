@@ -68,7 +68,7 @@ export class CacheService implements OnApplicationShutdown {
         return { count, msLeft };
     }
 
-    // The next three throw when Redis does not work: their callers must not go on without an answer.
+    // All below, up to publish, throw when Redis does not work: their callers must not go on without an answer.
 
     // Returns a function that gives the lock back, or null if somebody else kept it for the whole waitMs.
     async lock(key: string, ttlMs: number, waitMs: number): Promise<(() => Promise<void>) | null> {
@@ -96,6 +96,20 @@ export class CacheService implements OnApplicationShutdown {
 
     async isMarked(key: string) {
         return (await this.redis.exists(key)) > 0;
+    }
+
+    async read<T>(key: string): Promise<T | undefined> {
+        const value = await this.redis.get(key);
+
+        return value === null ? undefined : JSON.parse(value);
+    }
+
+    async save(key: string, value: unknown, ttlSeconds: number) {
+        await this.redis.set(key, JSON.stringify(value), 'EX', ttlSeconds);
+    }
+
+    async forget(key: string) {
+        await this.redis.del(key);
     }
 
     publish(channel: string, message: string) {

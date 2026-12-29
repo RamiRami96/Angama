@@ -1,14 +1,23 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Bot, BotError, GrammyError } from 'grammy';
+import { Bot, BotError, GrammyError, session } from 'grammy';
 import type { Update } from 'grammy/types';
+import { CacheService } from '../cache/cache.service.js';
+import { answerPress, type BotContext, type Conversation } from './context.js';
+import { SignUp } from './sign-up.js';
 import { texts } from './texts.js';
 
 const FORBIDDEN = 403; // the user blocked the bot or deleted the account
+const CONVERSATION_SECONDS = 60 * 60;
 
 @Injectable()
 export class TelegramBot {
     private readonly logger = new Logger(TelegramBot.name);
-    private bot?: Bot;
+    private bot?: Bot<BotContext>;
+
+    constructor(
+        private readonly cache: CacheService,
+        private readonly signUp: SignUp,
+    ) {}
 
     async handle(update: Update): Promise<void> {
         const bot = this.bot ??= this.create();
@@ -28,11 +37,34 @@ export class TelegramBot {
     }
 
     private create() {
-        const bot = new Bot(process.env.TELEGRAM_BOT_TOKEN as string, {
+        const bot = new Bot<BotContext>(process.env.TELEGRAM_BOT_TOKEN as string, {
             client: { apiRoot: process.env.TELEGRAM_API_URL, timeoutSeconds: 10 },
         });
 
-        bot.chatType('private').command('start', (ctx) => ctx.reply(texts.start));
+        const chat = bot.chatType('private');
+
+        // Saved only after everything below has worked, so a failed update starts again from the same point.
+        chat.use(session<Conversation | undefined, BotContext>({
+            prefix: 'telegram:session:',
+            initial: () => undefined,
+            storage: {
+                read: (key) => this.cache.read<Conversation>(key),
+                write: (key, value) => this.cache.save(key, value, CONVERSATION_SECONDS),
+                delete: (key) => this.cache.forget(key),
+            },
+        }));
+
+        chat.command('help', (ctx) => ctx.reply(texts.help));
+        chat.command('cancel', async (ctx) => {
+            await ctx.reply(ctx.session ? texts.cancelled : texts.nothingToCancel);
+            ctx.session = undefined;
+        });
+
+        chat.use(this.signUp.handlers());
+
+        // Must stay last: whatever nobody above has answered.
+        chat.on('callback_query', (ctx) => answerPress(ctx, texts.oldButton));
+        chat.on('message', (ctx) => ctx.reply(texts.unknown));
 
         return bot;
     }

@@ -1,4 +1,4 @@
-import { HttpStatus, INestApplication } from '@nestjs/common';
+import { BadRequestException, HttpStatus, INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -20,7 +20,7 @@ describe('Telegram users (e2e)', () => {
   afterAll(() => closeTestApp(app));
   beforeEach(() => resetDb(app));
 
-  const dana = { telegramId: BIG_ID, chatId: BIG_ID, name: 'Dana' };
+  const dana = { telegramId: BIG_ID, chatId: BIG_ID, name: 'Dana', interestIds: [1, 2] };
   const row = (id: string) => prisma.user.findUniqueOrThrow({ where: { id } });
 
   describe('create and find', () => {
@@ -32,6 +32,24 @@ describe('Telegram users (e2e)', () => {
       expect(await row(created.id)).toMatchObject({
         telegramId: BigInt(BIG_ID), telegramChatId: BigInt(BIG_ID), telegramBlockedAt: null, email: null, passwordHash: null,
       });
+    });
+
+    it('saves the interests together with the user', async () => {
+      const { id } = await users.create(dana);
+
+      const { interests } = await prisma.user.findUniqueOrThrow({ where: { id }, include: { interests: { orderBy: { id: 'asc' } } } });
+      expect(interests.map((interest) => interest.id)).toEqual([1, 2]);
+    });
+
+    it.each([
+      ['a name of one character', { name: 'D' }],
+      ['a name of 51 characters', { name: 'D'.repeat(51) }],
+      ['no interests', { interestIds: [] }],
+      ['an interest that does not exist', { interestIds: [999] }],
+    ])('refuses %s, like the sign-up in the API, and saves nothing', async (_case, wrong) => {
+      await expect(users.create({ ...dana, ...wrong })).rejects.toThrow(BadRequestException);
+
+      expect(await prisma.user.count()).toBe(0);
     });
 
     it('does not find an unknown Telegram ID', async () => {
@@ -65,7 +83,7 @@ describe('Telegram users (e2e)', () => {
 
     it('creates different users for different Telegram IDs, although none has an email', async () => {
       await users.create(dana);
-      await users.create({ telegramId: BIG_ID + 1, chatId: BIG_ID + 1, name: 'Mira' });
+      await users.create({ telegramId: BIG_ID + 1, chatId: BIG_ID + 1, name: 'Mira', interestIds: [1] });
 
       expect(await prisma.user.count()).toBe(2);
     });

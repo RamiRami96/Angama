@@ -1,79 +1,8 @@
 import { HttpStatus, INestApplication, Logger } from '@nestjs/common';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { Redis } from 'ioredis';
-import request from 'supertest';
 import { CacheService } from '../src/cache/cache.service.js';
+import { FakeTelegram, nextUpdateId, send, startUpdate, TOKEN, turnBotOn } from './fake-telegram.js';
 import { closeTestApp, createTestApp, resetRateLimits } from './helpers.js';
-
-const TOKEN = '123:very-secret-token';
-const SECRET = 'e2e-webhook-secret';
-
-type Call = { method: string; body: { chat_id?: number; text?: string } };
-type Answer = { status?: number; body?: object; delayMs?: number };
-
-// Stands in for api.telegram.org: keeps every message it gets and answers what the test asks for.
-class FakeTelegram {
-  sent: Call['body'][] = [];
-  answers: Answer[] = [];
-  busy = 0;
-  mostBusy = 0;
-  private server!: Server;
-
-  async start() {
-    this.server = createServer(async (req, res) => {
-      let text = '';
-      for await (const chunk of req) text += chunk;
-
-      const method = req.url!.split('/').pop();
-      const reply = (status: number, body: object) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
-
-      if (method === 'getMe') return reply(200, { ok: true, result: { id: 1, is_bot: true, first_name: 'Test', username: 'test_bot' } });
-
-      const answer = this.answers.shift() ?? {};
-      this.busy++;
-      this.mostBusy = Math.max(this.mostBusy, this.busy);
-      if (answer.delayMs) await sleep(answer.delayMs);
-      this.busy--;
-
-      if (answer.status) return reply(answer.status, { ok: false, error_code: answer.status, description: 'Refused by the test', ...answer.body });
-
-      this.sent.push(JSON.parse(text));
-      reply(200, { ok: true, result: { message_id: 1, date: 0, chat: { id: 1, type: 'private' }, text: '' } });
-    });
-    await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve));
-
-    return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
-  }
-
-  reset() {
-    Object.assign(this, { sent: [], answers: [], busy: 0, mostBusy: 0 });
-  }
-
-  stop() {
-    this.server.closeAllConnections();
-    return new Promise((resolve) => this.server.close(resolve));
-  }
-}
-
-let lastId = Date.now(); // Redis remembers the updates of the last run
-
-const startUpdate = (chatId = 42, type = 'private') => ({
-  update_id: ++lastId,
-  message: {
-    message_id: 1, date: 0, text: '/start',
-    from: { id: chatId, is_bot: false, first_name: 'Dana' },
-    chat: { id: chatId, type, first_name: 'Dana' },
-    entities: [{ type: 'bot_command', offset: 0, length: 6 }],
-  },
-});
-
-const send = (app: INestApplication, update: object, secret: string | null = SECRET) => {
-  const call = request(app.getHttpServer()).post('/telegram/webhook');
-
-  return (secret === null ? call : call.set('X-Telegram-Bot-Api-Secret-Token', secret)).send(update);
-};
 
 describe('Telegram bot switched off (e2e)', () => {
   it('starts without a token, and the webhook does not exist', async () => {
@@ -93,10 +22,7 @@ describe('Telegram webhook (e2e)', () => {
   let second: INestApplication;
 
   beforeAll(async () => {
-    vi.stubEnv('TELEGRAM_BOT_ENABLED', 'true');
-    vi.stubEnv('TELEGRAM_BOT_TOKEN', TOKEN);
-    vi.stubEnv('TELEGRAM_WEBHOOK_SECRET', SECRET);
-    vi.stubEnv('TELEGRAM_API_URL', await telegram.start());
+    turnBotOn(await telegram.start());
     app = await createTestApp();
     second = await createTestApp();
 
@@ -116,7 +42,7 @@ describe('Telegram webhook (e2e)', () => {
   it('answers /start', async () => {
     await send(app, startUpdate(42)).expect(HttpStatus.OK);
 
-    expect(telegram.sent).toEqual([{ chat_id: 42, text: expect.stringContaining('äñgämä') }]);
+    expect(telegram.sent).toEqual([expect.objectContaining({ chat_id: 42, text: expect.stringContaining('äñgämä') })]);
   });
 
   it('works with a chat id that is larger than 32 bits', async () => {
@@ -205,7 +131,7 @@ describe('Telegram webhook (e2e)', () => {
 
   it('stays silent in groups and for updates it does not know', async () => {
     await send(app, startUpdate(-100, 'group')).expect(HttpStatus.OK);
-    await send(app, { update_id: ++lastId, poll: {} }).expect(HttpStatus.OK);
+    await send(app, { update_id: nextUpdateId(), poll: {} }).expect(HttpStatus.OK);
 
     expect(telegram.sent).toEqual([]);
   });

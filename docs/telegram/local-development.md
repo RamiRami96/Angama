@@ -56,8 +56,8 @@ The Docker image has no pnpm. There, run `docker compose run --rm server node sc
 
 ## Tests
 
-The tests never call Telegram. `server/test/telegram.e2e-spec.ts` starts a fake Telegram server and points `TELEGRAM_API_URL` to it.
+The tests never call Telegram. `server/test/fake-telegram.ts` starts a fake Telegram server, and the tests point `TELEGRAM_API_URL` to it.
 
 ```bash
-pnpm test:e2e test/telegram.e2e-spec.ts
+pnpm test:e2e test/telegram
 ```

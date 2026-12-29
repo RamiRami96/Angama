@@ -1,0 +1,25 @@
+import { GrammyError, type Context, type SessionFlavor } from 'grammy';
+
+// The question the bot is waiting for. Kept in Redis, so any server can continue.
+export type Conversation =
+    | { step: 'name' }
+    | { step: 'interests'; name: string; interestIds: number[] };
+
+export type BotContext = Context & SessionFlavor<Conversation | undefined>;
+
+const BAD_REQUEST = 400;
+
+// The message already looks like this, was deleted, or the press is too old to answer.
+// Sending the update again would not help, and the user's choice is what matters.
+const ignoreRefused = (error: unknown) => {
+    if (!(error instanceof GrammyError) || error.error_code !== BAD_REQUEST) throw error;
+};
+
+// Without an answer the button keeps showing that it is loading.
+export async function answerPress(ctx: BotContext, text?: string) {
+    await ctx.answerCallbackQuery(text ? { text } : undefined).catch(ignoreRefused);
+}
+
+export async function changeMessage(ctx: BotContext, text: string, other?: Parameters<BotContext['editMessageText']>[1]) {
+    await ctx.editMessageText(text, other).catch(ignoreRefused);
+}
