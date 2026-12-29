@@ -14,6 +14,10 @@ function isTimeZone(zone: string) {
     }
 }
 
+export function validateWorkerEnv(env: Record<string, unknown>) {
+    return validateEnv(env, ['DATABASE_URL', 'JWT_SECRET', ...(env.TELEGRAM_BOT_ENABLED === 'true' ? ['TELEGRAM_BOT_TOKEN'] : [])]);
+}
+
 // Avatars on a server's own disk are invisible to the other servers.
 export function validateApiEnv(env: Record<string, unknown>) {
     const needsBucket = env.NODE_ENV === 'production' && env.SHARED_UPLOADS !== 'true';

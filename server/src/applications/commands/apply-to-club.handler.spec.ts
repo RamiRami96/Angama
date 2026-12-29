@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { PushService } from '../../push/push.service.js';
+import type { TelegramMessages } from '../../telegram/telegram.messages.js';
 import type { RequestsStream } from '../requests.stream.js';
 import { ApplyToClubCommand } from './apply-to-club.command.js';
 import { ApplyToClubHandler } from './apply-to-club.handler.js';
@@ -9,6 +10,7 @@ describe('ApplyToClubHandler', () => {
   const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
   const stream = { emit: vi.fn() };
   const push = { queue: vi.fn(), sendNow: vi.fn() };
+  const messages = { queue: vi.fn(), sendNow: vi.fn() };
   let handler: ApplyToClubHandler;
 
   const valuesOf = (call: number) => prisma.$queryRaw.mock.calls[call].slice(1);
@@ -20,6 +22,7 @@ describe('ApplyToClubHandler', () => {
       prisma as unknown as PrismaService,
       stream as unknown as RequestsStream,
       push as unknown as PushService,
+      messages as unknown as TelegramMessages,
     );
   });
 

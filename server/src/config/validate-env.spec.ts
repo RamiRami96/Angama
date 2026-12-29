@@ -1,4 +1,4 @@
-import { validateApiEnv, validateEnv } from './validate-env.js';
+import { validateApiEnv, validateEnv, validateWorkerEnv } from './validate-env.js';
 
 describe('validateEnv', () => {
   const env = { DATABASE_URL: 'postgresql://x', JWT_SECRET: 'secret' };
@@ -9,6 +9,15 @@ describe('validateEnv', () => {
 
   it('names every missing variable, and treats an empty value as missing', () => {
     expect(() => validateEnv({ JWT_SECRET: '' })).toThrow('Missing environment variables: DATABASE_URL, JWT_SECRET');
+  });
+});
+
+describe('validateWorkerEnv', () => {
+  const env = { DATABASE_URL: 'postgresql://x', JWT_SECRET: 'secret' };
+
+  it('needs the bot token only when the bot is on', () => {
+    expect(validateWorkerEnv(env)).toBe(env);
+    expect(() => validateWorkerEnv({ ...env, TELEGRAM_BOT_ENABLED: 'true' })).toThrow('Missing environment variables: TELEGRAM_BOT_TOKEN');
   });
 });
 

@@ -5,6 +5,7 @@ import type { Application } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { retryOnConflict } from '../../prisma/retry.js';
 import { PushService } from '../../push/push.service.js';
+import { TelegramMessages, type TelegramMessage } from '../../telegram/telegram.messages.js';
 import { AlreadyAppliedException, ClubFullException, ClubStartedException, OwnClubException } from '../applications.errors.js';
 import { RequestsStream } from '../requests.stream.js';
 import { ApplyToClubCommand, MESSAGE_MAX } from './apply-to-club.command.js';
@@ -15,13 +16,14 @@ export class ApplyToClubHandler implements ICommandHandler<ApplyToClubCommand> {
         private readonly prisma: PrismaService,
         private readonly stream: RequestsStream,
         private readonly push: PushService,
+        private readonly messages: TelegramMessages,
     ) {}
 
     async execute({ clubId, userId, message }: ApplyToClubCommand): Promise<Application> {
         // Here too, not only in ApplyDto: the bot does not go through HTTP.
         if (!maxLength(message, MESSAGE_MAX)) throw new BadRequestException(`The message can have up to ${MESSAGE_MAX} characters`);
 
-        const { row, push } = await retryOnConflict(() => this.prisma.$transaction(async (tx) => {
+        const { row, push, telegram } = await retryOnConflict(() => this.prisma.$transaction(async (tx) => {
             const clubs = await tx.$queryRaw<{ hostId: string, title: string, hasStarted: boolean, isFull: boolean }[]>`
                 SELECT c."hostId", c.title,
                        c."startsAt" <= (NOW() AT TIME ZONE 'UTC') AS "hasStarted",
@@ -63,14 +65,18 @@ export class ApplyToClubHandler implements ICommandHandler<ApplyToClubCommand> {
 
             const push = { userId: club.hostId, title: 'New request', body: club.title };
 
-            await this.push.queue(push, tx);
+            const telegram: TelegramMessage = { userId: club.hostId, type: 'request_received', clubTitle: club.title };
 
-            return { row, push };
+            await this.push.queue(push, tx);
+            await this.messages.queue(telegram, tx);
+
+            return { row, push, telegram };
         }));
 
         this.stream.emit(push.userId, row);
 
         this.push.sendNow(push);
+        this.messages.sendNow(telegram);
 
         return row
     }

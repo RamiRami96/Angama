@@ -5,6 +5,7 @@ import type { Application } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { retryOnConflict } from '../../prisma/retry.js';
 import { PushService } from '../../push/push.service.js';
+import { TelegramMessages, type TelegramMessage } from '../../telegram/telegram.messages.js';
 import { ReviewRequestCommand } from './review-request.command.js';
 
 @CommandHandler(ReviewRequestCommand)
@@ -13,10 +14,11 @@ export class ReviewRequestHandler implements ICommandHandler<ReviewRequestComman
         private readonly prisma: PrismaService,
         private readonly cache: CacheService,
         private readonly push: PushService,
+        private readonly messages: TelegramMessages,
     ) {}
 
     async execute({ requestId, userId, status }: ReviewRequestCommand): Promise<Application> {
-        const { row, push } = await retryOnConflict(() => this.prisma.$transaction(async (tx) => {
+        const { row, push, telegram } = await retryOnConflict(() => this.prisma.$transaction(async (tx) => {
             const found = await tx.$queryRaw<{ status: string; clubId: string; hostId: string; title: string; seatsTotal: number }[]>`
                 SELECT a.status, a."clubId", c."hostId", c.title, c."seatsTotal"
                 FROM "Application" a
@@ -59,14 +61,18 @@ export class ReviewRequestHandler implements ICommandHandler<ReviewRequestComman
             const row = rows[0];
             const push = { userId: row.userId, title: status === 'approved' ? 'You are in' : 'Request declined', body: request.title };
 
-            await this.push.queue(push, tx);
+            const telegram: TelegramMessage = { userId: row.userId, type: `request_${status}`, clubTitle: request.title };
 
-            return { row, push };
+            await this.push.queue(push, tx);
+            await this.messages.queue(telegram, tx);
+
+            return { row, push, telegram };
         }));
 
         if (status === 'approved') await this.cache.invalidate(CLUBS_CACHE);
 
         this.push.sendNow(push);
+        this.messages.sendNow(telegram);
 
         return row;
     }

@@ -2,6 +2,7 @@ import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { CacheService } from '../../cache/cache.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { PushService } from '../../push/push.service.js';
+import type { TelegramMessages } from '../../telegram/telegram.messages.js';
 import { ReviewRequestCommand } from './review-request.command.js';
 import { ReviewRequestHandler } from './review-request.handler.js';
 
@@ -9,6 +10,7 @@ describe('ReviewRequestHandler', () => {
   const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
   const cache = { remember: vi.fn(), invalidate: vi.fn() };
   const push = { queue: vi.fn(), sendNow: vi.fn() };
+  const messages = { queue: vi.fn(), sendNow: vi.fn() };
   let handler: ReviewRequestHandler;
 
   const valuesOf = (call: number) => prisma.$queryRaw.mock.calls[call].slice(1);
@@ -16,7 +18,7 @@ describe('ReviewRequestHandler', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     prisma.$transaction.mockImplementation(async (callback) => callback(prisma));
-    handler = new ReviewRequestHandler(prisma as unknown as PrismaService, cache as unknown as CacheService, push as unknown as PushService);
+    handler = new ReviewRequestHandler(prisma as unknown as PrismaService, cache as unknown as CacheService, push as unknown as PushService, messages as unknown as TelegramMessages);
   });
 
   describe('execute', () => {

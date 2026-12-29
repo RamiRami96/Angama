@@ -14,7 +14,9 @@ type Answer = { status?: number; body?: object; delayMs?: number };
 // Stands in for api.telegram.org: keeps every call it accepts and answers what the test asks for.
 export class FakeTelegram {
   calls: { method: string; body: Body }[] = [];
+  sentAt: number[] = [];
   answers: Answer[] = [];
+  url = '';
   busy = 0;
   mostBusy = 0;
   private server!: Server;
@@ -52,16 +54,19 @@ export class FakeTelegram {
 
       if (answer.status) return reply(answer.status, { ok: false, error_code: answer.status, description: 'Refused by the test', ...answer.body });
 
+      this.sentAt.push(Date.now());
       this.calls.push({ method, body: JSON.parse(text) });
       reply(200, { ok: true, result: { message_id: 1, date: 0, chat: { id: 1, type: 'private' }, text: '' } });
     });
     await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve));
 
-    return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+    this.url = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+
+    return this.url;
   }
 
   reset() {
-    Object.assign(this, { calls: [], answers: [], busy: 0, mostBusy: 0 });
+    Object.assign(this, { calls: [], sentAt: [], answers: [], busy: 0, mostBusy: 0 });
   }
 
   stop() {

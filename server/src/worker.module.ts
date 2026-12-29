@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
-import { validateEnv } from './config/validate-env.js';
+import { validateWorkerEnv } from './config/validate-env.js';
 import { CleanupService } from './jobs/cleanup.service.js';
 import { MailConsumer } from './mail/mail.consumer.js';
 import { MailService } from './mail/mail.service.js';
@@ -11,9 +11,11 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { PushConsumer } from './push/push.consumer.js';
 import { PushService } from './push/push.service.js';
 import { QueueService } from './queue/queue.service.js';
+import { TelegramConsumer } from './telegram/telegram.consumer.js';
+import { TelegramMessages } from './telegram/telegram.messages.js';
 
 @Module({
-  imports: [ConfigModule.forRoot({ validate: validateEnv }), ScheduleModule.forRoot(), PrismaModule],
-  providers: [QueueService, OutboxService, OutboxRelay, MailService, MailConsumer, PushService, PushConsumer, CleanupService],
+  imports: [ConfigModule.forRoot({ validate: validateWorkerEnv }), ScheduleModule.forRoot(), PrismaModule],
+  providers: [QueueService, OutboxService, OutboxRelay, MailService, MailConsumer, PushService, PushConsumer, TelegramMessages, TelegramConsumer, CleanupService],
 })
 export class WorkerModule {}

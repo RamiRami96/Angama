@@ -1,0 +1,290 @@
+import { INestApplication, Logger } from '@nestjs/common';
+import { CommandBus } from '@nestjs/cqrs';
+import { Test, type TestingModule } from '@nestjs/testing';
+import { connect } from 'amqplib';
+import { randomUUID } from 'node:crypto';
+import { ApplyToClubCommand } from '../src/applications/commands/apply-to-club.command.js';
+import { ReviewRequestCommand } from '../src/applications/commands/review-request.command.js';
+import { DeleteClubCommand } from '../src/clubs/commands/delete-club.command.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import { QueueService } from '../src/queue/queue.service.js';
+import { TELEGRAM_QUEUE, TelegramMessages } from '../src/telegram/telegram.messages.js';
+import { TelegramUsers } from '../src/telegram/telegram.users.js';
+import { texts } from '../src/telegram/texts.js';
+import { WorkerModule } from '../src/worker.module.js';
+import { FakeTelegram, TOKEN, turnBotOn } from './fake-telegram.js';
+import { closeTestApp, createTestApp, resetDb } from './helpers.js';
+
+const url = 'amqp://localhost:5672';
+const HOUR = 60 * 60 * 1000;
+const GUEST = 7_000_000_042; // larger than 32 bits
+const HOST = 43;
+
+// The worker of a developer may use the same RabbitMQ, so the tests have their own queues.
+const prefix = `test-${randomUUID()}-`;
+
+class TestQueues extends QueueService {
+  override publish(queue: string, message: object) { return super.publish(prefix + queue, message); }
+  override consume(queue: string, handler: Parameters<QueueService['consume']>[1]) { return super.consume(prefix + queue, handler); }
+}
+
+describe('Messages from the bot (e2e, needs RabbitMQ on localhost:5672)', () => {
+  const telegram = new FakeTelegram();
+  let app: INestApplication;
+  let worker: TestingModule | undefined;
+  let prisma: PrismaService;
+  let commands: CommandBus;
+  let logs: ReturnType<typeof vi.spyOn>[];
+  let guestId: string;
+  let hostId: string;
+  let clubId: string;
+
+  const withChannel = async <T>(work: (channel: Awaited<ReturnType<Awaited<ReturnType<typeof connect>>['createChannel']>>) => Promise<T>) => {
+    const connection = await connect(url);
+    const result = await work(await connection.createChannel());
+    await connection.close();
+
+    return result;
+  };
+
+  const deleteQueues = () => withChannel(async (channel) => {
+    for (const queue of [TELEGRAM_QUEUE, 'push', 'mail']) {
+      for (const end of ['', '.retry.1', '.retry.2', '.dead']) await channel.deleteQueue(prefix + queue + end);
+    }
+  });
+
+  const deadCount = () => withChannel(async (channel) => (await channel.checkQueue(`${prefix}${TELEGRAM_QUEUE}.dead`)).messageCount);
+
+  const startWorker = async () => {
+    const started = await Test.createTestingModule({ imports: [WorkerModule] }).overrideProvider(QueueService).useClass(TestQueues).compile();
+    await started.init();
+
+    return started;
+  };
+
+  const stopWorker = async (one: TestingModule) => {
+    await one.get(PrismaService, { strict: false }).$disconnect();
+    await one.close();
+  };
+
+  beforeAll(async () => {
+    turnBotOn(await telegram.start());
+    vi.stubEnv('RABBITMQ_URL', url);
+    vi.stubEnv('QUEUE_RETRY_DELAY_MS', '100');
+    app = await createTestApp();
+    prisma = app.get(PrismaService);
+    commands = app.get(CommandBus);
+  });
+
+  afterAll(async () => {
+    await closeTestApp(app);
+    await telegram.stop();
+    vi.unstubAllEnvs();
+  });
+
+  beforeEach(async () => {
+    logs = (['error', 'warn', 'log'] as const).map((level) => vi.spyOn(Logger.prototype, level).mockImplementation(() => undefined));
+    await deleteQueues();
+    await resetDb(app);
+    await prisma.$executeRaw`TRUNCATE "Outbox", "ProcessedMessage"`;
+    const users = app.get(TelegramUsers);
+    ({ id: guestId } = await users.create({ telegramId: GUEST, chatId: GUEST, name: 'Guest', interestIds: [1] }));
+    ({ id: hostId } = await users.create({ telegramId: HOST, chatId: HOST, name: 'Host', interestIds: [1] }));
+    ({ id: clubId } = await prisma.club.create({
+      data: {
+        hostId, title: '<b>Zebra</b>', description: 'Talk', type: 'speaking', startsAt: new Date(Date.now() + 24 * HOUR),
+        durationMin: 60, place: 'Online', language: 'English', seatsTotal: 5,
+      },
+    }));
+    telegram.reset();
+    worker = await startWorker();
+  });
+
+  afterEach(async () => {
+    if (worker) await stopWorker(worker);
+    worker = undefined;
+    await deleteQueues();
+    await prisma.$executeRaw`TRUNCATE "Outbox", "ProcessedMessage"`;
+    vi.restoreAllMocks();
+  });
+
+  const applyNow = () => commands.execute(new ApplyToClubCommand(clubId, guestId, 'Hi'));
+  const texted = () => telegram.sent.map(({ chat_id, text }) => ({ chat_id, text }));
+  const processed = (count: number) => vi.waitFor(async () => {
+    const sent = await prisma.outbox.findMany({ where: { queue: TELEGRAM_QUEUE } });
+    expect(await prisma.processedMessage.count({ where: { id: { in: sent.map(({ id }) => id) } } })).toBe(count);
+  }, 8_000);
+  const received = { chat_id: HOST, text: texts.messages.request_received('<b>Zebra</b>') };
+
+  it('tells the organizer about a request, and the applicant about the approval', async () => {
+    const { id } = await applyNow();
+    await processed(1);
+    expect(texted()).toEqual([received]);
+
+    await commands.execute(new ReviewRequestCommand(id, hostId, 'approved'));
+    await processed(2);
+
+    expect(texted()[1]).toEqual({ chat_id: GUEST, text: texts.messages.request_approved('<b>Zebra</b>') });
+    expect(telegram.sent.every((body) => !('parse_mode' in body))).toBe(true);
+  });
+
+  it('tells the applicant about a decline', async () => {
+    const { id } = await applyNow();
+    await commands.execute(new ReviewRequestCommand(id, hostId, 'declined'));
+    await processed(2);
+
+    expect(texted()).toContainEqual({ chat_id: GUEST, text: texts.messages.request_declined('<b>Zebra</b>') });
+  });
+
+  describe('when a club is deleted', () => {
+    const join = async (status: 'pending' | 'approved' | 'declined', chatId: number) => {
+      const user = await app.get(TelegramUsers).create({ telegramId: chatId, chatId, name: 'Someone', interestIds: [1] });
+      await prisma.application.create({ data: { userId: user.id, clubId, message: '', status } });
+    };
+
+    it('tells members and waiting applicants, but not the declined', async () => {
+      await join('pending', 101);
+      await join('approved', 102);
+      await join('declined', 103);
+
+      await commands.execute(new DeleteClubCommand(clubId, hostId));
+      await processed(2);
+
+      expect(new Set(telegram.sent.map(({ chat_id }) => chat_id))).toEqual(new Set([101, 102]));
+      expect(telegram.sent[0].text).toBe(texts.messages.club_deleted('<b>Zebra</b>'));
+    });
+
+    it('tells nobody when the club is over, or when somebody else tries to delete it', async () => {
+      await join('approved', 102);
+      await expect(commands.execute(new DeleteClubCommand(clubId, guestId))).rejects.toThrow('Club not found');
+      await prisma.club.update({ where: { id: clubId }, data: { startsAt: new Date(Date.now() - HOUR) } });
+
+      await commands.execute(new DeleteClubCommand(clubId, hostId));
+
+      expect(await prisma.outbox.count()).toBe(0);
+    });
+  });
+
+  it('saves nothing to send when the action is refused', async () => {
+    await applyNow();
+    await expect(applyNow()).rejects.toThrow('You already applied');
+
+    expect(await prisma.outbox.count({ where: { queue: TELEGRAM_QUEUE } })).toBe(1);
+  });
+
+  it('saves nothing to send when the transaction fails after the message was added', async () => {
+    const messages = app.get(TelegramMessages, { strict: false });
+    const queue = messages.queue.bind(messages);
+    vi.spyOn(messages, 'queue').mockImplementationOnce(async (...args) => {
+      await queue(...args);
+      throw new Error('rollback');
+    });
+
+    await expect(applyNow()).rejects.toThrow('rollback');
+
+    expect(await prisma.outbox.count()).toBe(0);
+    expect(await prisma.application.count()).toBe(0);
+  });
+
+  it('sends nothing and queues nothing while the bot is off', async () => {
+    vi.stubEnv('TELEGRAM_BOT_ENABLED', 'false');
+    await applyNow();
+    vi.stubEnv('TELEGRAM_BOT_ENABLED', 'true');
+
+    expect(await prisma.outbox.count({ where: { queue: TELEGRAM_QUEUE } })).toBe(0);
+  });
+
+  it('skips a user who has no Telegram', async () => {
+    await prisma.user.update({ where: { id: hostId }, data: { telegramId: null, telegramChatId: null } });
+    await applyNow();
+    await processed(1);
+
+    expect(telegram.sent).toEqual([]);
+  });
+
+  it('does not undo the request while Telegram is down, tries again, and hides the token', async () => {
+    telegram.answers = [{ status: 502 }, { status: 502 }];
+    await applyNow();
+    await processed(1);
+
+    expect(await prisma.application.count()).toBe(1);
+    expect(texted()).toEqual([received]);
+    expect(JSON.stringify(logs.flatMap((log) => log.mock.calls))).not.toContain(TOKEN);
+  });
+
+  it('keeps a message in telegram.dead after the last try', async () => {
+    vi.stubEnv('TELEGRAM_API_URL', 'http://127.0.0.1:1');
+    await stopWorker(worker!);
+    worker = await startWorker();
+    await applyNow();
+
+    await vi.waitFor(async () => { expect(await deadCount()).toBe(1); }, 10_000);
+    vi.stubEnv('TELEGRAM_API_URL', telegram.url);
+
+    expect(await prisma.application.count()).toBe(1);
+    expect(JSON.stringify(logs.flatMap((log) => log.mock.calls))).not.toContain(TOKEN);
+  });
+
+  it('stops writing to a user who blocked the bot, until they press Start', async () => {
+    telegram.answers = [{ status: 403 }];
+    await applyNow();
+    await processed(1);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: hostId } })).telegramBlockedAt).not.toBeNull();
+
+    await prisma.application.deleteMany();
+    await applyNow();
+    await processed(2);
+    expect(telegram.sent).toEqual([]);
+
+    await app.get(TelegramUsers).comeBack(HOST, HOST);
+    await prisma.application.deleteMany();
+    await applyNow();
+    await processed(3);
+    expect(texted()).toEqual([received]);
+  });
+
+  it('does not repeat a message that Telegram will never accept', async () => {
+    telegram.answers = [{ status: 400 }];
+    await applyNow();
+    await processed(1);
+
+    expect(telegram.sent).toEqual([]);
+    expect(await deadCount()).toBe(0);
+  });
+
+  it('waits as long as Telegram asks, with all messages', async () => {
+    telegram.answers = [{ status: 429, body: { parameters: { retry_after: 2 } } }];
+    const startedAt = Date.now();
+    await applyNow();
+    await vi.waitFor(() => expect(telegram.answers).toEqual([]), 5_000);
+    await prisma.application.deleteMany();
+    await applyNow();
+    await processed(2);
+
+    expect(Date.now() - startedAt).toBeGreaterThan(2000);
+    expect(telegram.sentAt.every((at) => at - startedAt > 2000)).toBe(true);
+    expect(texted()).toEqual([received, received]);
+  });
+
+  it('loses nothing when the worker stops while it is sending', async () => {
+    telegram.answers = [{ status: 429, body: { parameters: { retry_after: 60 } } }];
+    await applyNow();
+    await vi.waitFor(() => expect(telegram.answers).toEqual([]), 5_000);
+    expect(telegram.sent).toEqual([]);
+
+    await stopWorker(worker!);
+    worker = await startWorker();
+    await processed(1);
+
+    expect(texted()).toEqual([received]);
+  });
+
+  it('sends right away without RabbitMQ', async () => {
+    vi.stubEnv('RABBITMQ_URL', '');
+    await applyNow();
+    await vi.waitFor(() => expect(texted()).toEqual([received]));
+    vi.stubEnv('RABBITMQ_URL', url);
+
+    expect(await prisma.outbox.count({ where: { queue: TELEGRAM_QUEUE } })).toBe(0);
+  });
+});

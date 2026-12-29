@@ -45,6 +45,14 @@ export const texts = {
         declined: 'The organizer declined your request.',
     },
 
+    // Sent by the worker
+    messages: {
+        request_received: (title: string) => `New request to join "${title}".`,
+        request_approved: (title: string) => `You are going to "${title}"!`,
+        request_declined: (title: string) => `The organizer of "${title}" declined your request.`,
+        club_deleted: (title: string) => `"${title}" was cancelled. The organizer deleted the club.`,
+    },
+
     cancelled: 'Cancelled. Press /help to see what I can do.',
     nothingToCancel: 'There is nothing to cancel.',
     oldButton: 'This button no longer works. Press /start.',

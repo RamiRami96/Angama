@@ -1,0 +1,97 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Api, GrammyError } from 'grammy';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { Db, OutboxService } from '../outbox/outbox.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { cut } from './format-club.js';
+import { texts } from './texts.js';
+
+export const TELEGRAM_QUEUE = 'telegram';
+
+export type TelegramMessage = { userId: string; type: keyof typeof texts.messages; clubTitle: string };
+
+const GAP_MS = 40; // 25 messages a second. Telegram allows about 30
+const MAX_WAIT_SECONDS = 10 * 60; // RabbitMQ gives a job to somebody else after 30 minutes without an answer
+
+export const isBotOn = () => process.env.TELEGRAM_BOT_ENABLED === 'true';
+
+// Messages the bot sends by itself. queue() goes inside the transaction, sendNow() after it.
+@Injectable()
+export class TelegramMessages {
+    private readonly logger = new Logger(TelegramMessages.name);
+    private api?: Api;
+    private nextSendAt = 0;
+    private pausedUntil = 0;
+
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly outbox: OutboxService,
+    ) {}
+
+    async queue(message: TelegramMessage, db: Db) {
+        if (isBotOn() && process.env.RABBITMQ_URL) await this.outbox.add(TELEGRAM_QUEUE, message, db);
+    }
+
+    // Only without RabbitMQ
+    sendNow(message: TelegramMessage) {
+        if (!isBotOn() || process.env.RABBITMQ_URL) return;
+
+        this.deliver(message).catch((error: Error) => this.logger.error(`Could not send a message to ${message.userId}: ${error.message}`));
+    }
+
+    // Throws only when another try can help.
+    async deliver({ userId, type, clubTitle }: TelegramMessage) {
+        const rows = await this.prisma.$queryRaw<{ chatId: bigint }[]>`
+            SELECT "telegramChatId" AS "chatId" FROM "User"
+            WHERE id = ${userId} AND "telegramChatId" IS NOT NULL AND "telegramBlockedAt" IS NULL
+        `
+
+        if (!rows[0]) return;
+
+        try {
+            await this.send(Number(rows[0].chatId), texts.messages[type](cut(clubTitle, 100)));
+        } catch (error) {
+            const code = error instanceof GrammyError ? error.error_code : undefined;
+
+            if (code === 403) {
+                await this.prisma.$executeRaw`UPDATE "User" SET "telegramBlockedAt" = (NOW() AT TIME ZONE 'UTC') WHERE id = ${userId}`;
+                this.logger.log(`User ${userId} has blocked the bot`);
+            } else if (code === 400) {
+                this.logger.error(`Telegram refused a message to ${userId}, it will not be sent: ${(error as Error).message}`);
+            } else {
+                throw error;
+            }
+        }
+    }
+
+    private async send(chatId: number, text: string) {
+        this.api ??= new Api(process.env.TELEGRAM_BOT_TOKEN as string, { apiRoot: process.env.TELEGRAM_API_URL, timeoutSeconds: 10 });
+
+        for (;;) {
+            await this.waitForTurn();
+
+            try {
+                await this.api.sendMessage(chatId, text, { link_preview_options: { is_disabled: true } });
+                return;
+            } catch (error) {
+                const seconds = error instanceof GrammyError && error.error_code === 429 ? error.parameters.retry_after : undefined;
+
+                if (!seconds || seconds > MAX_WAIT_SECONDS) throw error;
+
+                this.logger.warn(`Telegram asks to wait ${seconds} seconds`);
+                this.pausedUntil = Date.now() + seconds * 1000;
+            }
+        }
+    }
+
+    private async waitForTurn() {
+        const now = Date.now();
+        const turn = Math.max(now, this.nextSendAt);
+
+        this.nextSendAt = turn + GAP_MS;
+        await sleep(turn - now);
+
+        // The limit is for the whole bot, so everybody waits, not only the message that was refused.
+        while (this.pausedUntil > Date.now()) await sleep(this.pausedUntil - Date.now());
+    }
+}
