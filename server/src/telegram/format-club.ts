@@ -2,7 +2,7 @@ import type { ClubListItem } from '../clubs/clubs.model.js';
 import { texts } from './texts.js';
 
 // The server accepts texts of any length, and Telegram takes 4096 characters in one message.
-function cut(text: string, max: number) {
+export function cut(text: string, max: number) {
     const letters = Array.from(text); // not text.slice(): it could cut an emoji in half
 
     return letters.length > max ? `${letters.slice(0, max).join('')}…` : text;
@@ -31,6 +31,7 @@ export function formatClub(club: ClubListItem) {
         `Place: ${cut(club.place, 100)}`,
         `Organizer: ${cut(club.organizer.name, 50)}`,
         texts.freeSeats(club.seatsTotal - club.seatsTaken, club.seatsTotal),
+        ...(club.myStatus === 'none' ? [] : ['', texts.myStatus[club.myStatus as keyof typeof texts.myStatus]]),
         '',
         cut(club.description, 500),
     ].join('\n');

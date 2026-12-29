@@ -8,6 +8,7 @@ import { StorageService } from '../storage/storage.service.js';
 @Module({
   imports: [PrismaModule, PushModule],
   controllers: [MeController],
-  providers: [MeService, StorageService]
+  providers: [MeService, StorageService],
+  exports: [MeService],
 })
 export class MeModule {}

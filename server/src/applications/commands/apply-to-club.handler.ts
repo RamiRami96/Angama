@@ -1,11 +1,13 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { maxLength } from 'class-validator';
 import type { Application } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { retryOnConflict } from '../../prisma/retry.js';
 import { PushService } from '../../push/push.service.js';
+import { AlreadyAppliedException, ClubFullException, ClubStartedException, OwnClubException } from '../applications.errors.js';
 import { RequestsStream } from '../requests.stream.js';
-import { ApplyToClubCommand } from './apply-to-club.command.js';
+import { ApplyToClubCommand, MESSAGE_MAX } from './apply-to-club.command.js';
 
 @CommandHandler(ApplyToClubCommand)
 export class ApplyToClubHandler implements ICommandHandler<ApplyToClubCommand> {
@@ -16,9 +18,13 @@ export class ApplyToClubHandler implements ICommandHandler<ApplyToClubCommand> {
     ) {}
 
     async execute({ clubId, userId, message }: ApplyToClubCommand): Promise<Application> {
+        // Here too, not only in ApplyDto: the bot does not go through HTTP.
+        if (!maxLength(message, MESSAGE_MAX)) throw new BadRequestException(`The message can have up to ${MESSAGE_MAX} characters`);
+
         const { row, push } = await retryOnConflict(() => this.prisma.$transaction(async (tx) => {
-            const clubs = await tx.$queryRaw<{ hostId: string, title: string, isFull: boolean }[]>`
+            const clubs = await tx.$queryRaw<{ hostId: string, title: string, hasStarted: boolean, isFull: boolean }[]>`
                 SELECT c."hostId", c.title,
+                       c."startsAt" <= (NOW() AT TIME ZONE 'UTC') AS "hasStarted",
                        c."seatsTotal" <= (
                         SELECT COUNT(*) FROM "Application" a
                         WHERE a."clubId" = c.id AND a.status = 'approved'
@@ -31,8 +37,9 @@ export class ApplyToClubHandler implements ICommandHandler<ApplyToClubCommand> {
             const club = clubs[0]
 
             if (!club) throw new NotFoundException('Club not found');
-            if (club.hostId === userId) throw new BadRequestException('You host this club');
-            if (club.isFull) throw new ConflictException('This club is full');
+            if (club.hostId === userId) throw new OwnClubException();
+            if (club.hasStarted) throw new ClubStartedException();
+            if (club.isFull) throw new ClubFullException();
 
             const rows = await tx.$queryRaw<Application[]>`
                 WITH created AS (
@@ -52,7 +59,7 @@ export class ApplyToClubHandler implements ICommandHandler<ApplyToClubCommand> {
 
             const row = rows[0];
 
-            if (!row) throw new ConflictException('You already applied')
+            if (!row) throw new AlreadyAppliedException()
 
             const push = { userId: club.hostId, title: 'New request', body: club.title };
 

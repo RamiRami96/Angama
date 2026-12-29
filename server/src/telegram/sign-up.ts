@@ -1,11 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { Composer, InlineKeyboard } from 'grammy';
-import { answerPress, changeMessage, type BotContext } from './context.js';
+import { answerPress, changeMessage, cleanText, type BotContext } from './context.js';
 import { menu } from './menu.js';
 import { isValidName, TelegramUsers, type Interest } from './telegram.users.js';
 import { texts } from './texts.js';
-
-const cleanName = (name: string) => name.replaceAll('\0', '').trim(); // PostgreSQL cannot store \0
 
 // A button says what to do, not "switch": the same press can come twice.
 function interestButtons(interests: Interest[], chosen: number[]) {
@@ -34,7 +32,7 @@ export class SignUp {
                 return;
             }
 
-            const name = cleanName(ctx.from.first_name);
+            const name = cleanText(ctx.from.first_name);
 
             if (isValidName(name)) return this.askInterests(ctx, name);
 
@@ -76,10 +74,11 @@ export class SignUp {
             const { session } = ctx;
             const text = ctx.message.text ?? '';
 
-            if (!session || text.startsWith('/')) return next();
-            if (session.step === 'interests') return this.askInterests(ctx, session.name, session.interestIds);
+            if (text.startsWith('/')) return next();
+            if (session?.step === 'interests') return this.askInterests(ctx, session.name, session.interestIds);
+            if (session?.step !== 'name') return next();
 
-            const name = cleanName(text);
+            const name = cleanText(text);
 
             if (!isValidName(name)) return ctx.reply(texts.badName);
 

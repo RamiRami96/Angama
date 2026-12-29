@@ -3,9 +3,13 @@ import { GrammyError, type Context, type SessionFlavor } from 'grammy';
 // The question the bot is waiting for. Kept in Redis, so any server can continue.
 export type Conversation =
     | { step: 'name' }
-    | { step: 'interests'; name: string; interestIds: number[] };
+    | { step: 'interests'; name: string; interestIds: number[] }
+    | { step: 'message'; clubId: string; title: string }
+    | { step: 'confirm'; clubId: string; title: string; message: string };
 
 export type BotContext = Context & SessionFlavor<Conversation | undefined>;
+
+export const cleanText = (text: string) => text.replaceAll('\0', '').trim(); // PostgreSQL cannot store \0
 
 const BAD_REQUEST = 400;
 

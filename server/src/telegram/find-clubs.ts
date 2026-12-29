@@ -1,10 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
 import { Composer, InlineKeyboard } from 'grammy';
+import type { InlineKeyboardButton } from 'grammy/types';
 import { CacheService } from '../cache/cache.service.js';
 import type { ClubFiltersDto } from '../clubs/dto/club-filters.dto.js';
 import { FindClubQuery } from '../clubs/queries/find-club.query.js';
 import { FindClubsQuery } from '../clubs/queries/find-clubs.query.js';
+import { Apply } from './apply.js';
 import { answerPress, changeMessage, type BotContext } from './context.js';
 import { formatClub } from './format-club.js';
 import { TelegramUsers } from './telegram.users.js';
@@ -37,6 +39,7 @@ export class FindClubs {
         private readonly queries: QueryBus,
         private readonly cache: CacheService,
         private readonly users: TelegramUsers,
+        private readonly apply: Apply,
     ) {}
 
     handlers() {
@@ -46,7 +49,8 @@ export class FindClubs {
         chat.hears(texts.find, async (ctx) => {
             if (!await this.users.find(ctx.from.id)) return ctx.reply(texts.startFirst);
 
-            return ctx.reply(texts.chooseFilter, { reply_markup: filterButtons() });
+            await ctx.reply(texts.chooseFilter, { reply_markup: filterButtons() });
+            ctx.session = undefined; // the user has left an unfinished request
         });
 
         chat.callbackQuery('find:menu', async (ctx) => {
@@ -107,24 +111,28 @@ export class FindClubs {
 
     private async show(ctx: BotContext, { clubIds, nextCursor }: Search, position: number, userId: string) {
         const id = clubIds[position];
+        const { text, button } = await this.describe(id, userId);
         const buttons = new InlineKeyboard();
 
+        if (button) buttons.add(button).row();
         if (position > 0) buttons.text(texts.back, `club:back:${id}`);
         if (position < clubIds.length - 1 || nextCursor) buttons.text(texts.next, `club:next:${id}`);
 
         buttons.row().text(texts.changeFilter, 'find:menu');
 
-        await changeMessage(ctx, await this.describe(id, userId), { reply_markup: buttons, link_preview_options: { is_disabled: true } });
+        await changeMessage(ctx, text, { reply_markup: buttons, link_preview_options: { is_disabled: true } });
     }
 
     // Read again, not from the search: the club may have changed since then.
-    private async describe(id: string, userId: string) {
+    private async describe(id: string, userId: string): Promise<{ text: string; button?: InlineKeyboardButton }> {
         try {
             const club = await this.queries.execute(new FindClubQuery(id, userId));
 
-            return club.startsAt > new Date() ? formatClub(club) : texts.clubStarted;
+            if (club.startsAt <= new Date()) return { text: texts.clubStarted };
+
+            return { text: formatClub(club), button: await this.apply.buttonFor(club, userId) };
         } catch (error) {
-            if (error instanceof NotFoundException) return texts.clubDeleted;
+            if (error instanceof NotFoundException) return { text: texts.clubDeleted };
 
             throw error;
         }

@@ -32,7 +32,7 @@ export class ApplicationsController {
     @ApiCreatedResponse({ type: ApplicationResponse })
     @ApiBadRequestResponse({ description: 'The body is not valid, or you host this club', type: ErrorResponse })
     @ApiNotFoundResponse({ description: 'No club with this id', type: ErrorResponse })
-    @ApiConflictResponse({ description: 'You already applied, or the club is full', type: ErrorResponse })
+    @ApiConflictResponse({ description: 'You already applied, or the club is full or has started', type: ErrorResponse })
     apply(@Param('id') id: string,  @Req() req: { userId: string }, @Body() dto: ApplyDto) {
         return this.commandBus.execute(new ApplyToClubCommand(id, req.userId, dto.message))
     }

@@ -98,7 +98,7 @@ describe('Telegram find clubs (e2e)', () => {
 
     expect(title()).toBe('Zebra');
     expect(shown()).toContain('Organizer: Host of Zebra');
-    expect(labels()).toEqual([texts.changeFilter]);
+    expect(labels()).toEqual([texts.apply, texts.changeFilter]);
     expect(telegram.sent).toHaveLength(1);
 
     await press(data(texts.changeFilter));
@@ -135,9 +135,9 @@ describe('Telegram find clubs (e2e)', () => {
     for (const [i, name] of names.entries()) await addClub(name, { startsAt: new Date(Date.now() + DAY + i * HOUR) });
 
     await find('All upcoming');
-    expect(labels()).toEqual([texts.next, texts.changeFilter]);
+    expect(labels()).toEqual([texts.apply, texts.next, texts.changeFilter]);
     expect(await allTitles()).toEqual(names);
-    expect(labels()).toEqual([texts.back, texts.changeFilter]);
+    expect(labels()).toEqual([texts.apply, texts.back, texts.changeFilter]);
 
     await press(data(texts.back), second);
     expect(title()).toBe('Club 22');
@@ -168,7 +168,7 @@ describe('Telegram find clubs (e2e)', () => {
     await press(data(texts.back));
 
     expect(shown()).toContain('No free seats');
-    expect(labels().join()).not.toMatch(/apply/i);
+    expect(labels()).not.toContain(texts.apply);
   });
 
   it('says that a club was deleted or has started, and still goes on', async () => {

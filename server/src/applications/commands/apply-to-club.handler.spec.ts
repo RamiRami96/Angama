@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { PushService } from '../../push/push.service.js';
 import type { RequestsStream } from '../requests.stream.js';
@@ -41,6 +41,18 @@ describe('ApplyToClubHandler', () => {
 
       await expect(handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'))).rejects.toThrow('This club is full');
       expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('throws 409 when the club has started, and does not insert', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'host', isFull: false, hasStarted: true }]);
+
+      await expect(handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'))).rejects.toThrow(ConflictException);
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('throws 400 for a message of 501 characters, also when no HTTP check ran before', async () => {
+      await expect(handler.execute(new ApplyToClubCommand('c1', 'u1', 'x'.repeat(501)))).rejects.toThrow(BadRequestException);
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
     });
 
     it('throws 409 when the user already applied', async () => {

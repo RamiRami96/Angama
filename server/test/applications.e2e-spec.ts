@@ -285,4 +285,14 @@ describe('Clubs and applications (e2e)', () => {
       await apply(app, guest.token, club.id).expect(201);
     });
   });
+
+  it('refuses a request to a club that has started with 409', async () => {
+    const host = await registerUser(app);
+    const guest = await registerUser(app);
+    const club = await createClub(app, host.token, { startsAt: new Date(Date.now() - 60_000).toISOString() });
+
+    const res = await apply(app, guest.token, club.id).expect(HttpStatus.CONFLICT);
+
+    expect(res.body).toMatchObject({ statusCode: 409, message: 'This club has already started', error: 'Conflict' });
+  });
 });
