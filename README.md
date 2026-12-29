@@ -39,6 +39,7 @@ Or start everything in Docker (needs `JWT_SECRET` in `server/.env`): `docker com
 | `SENTRY_DSN` | Send server errors to Sentry |
 | `TELEGRAM_BOT_ENABLED` | `true` turns the Telegram bot on. Off by default. See [local development](docs/telegram/local-development.md) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` | Required when the bot is on |
+| `TELEGRAM_TIME_ZONE` | The bot shows all dates in this zone. Default `Asia/Almaty` |
 
 Do not expose `/metrics` to the internet.
 

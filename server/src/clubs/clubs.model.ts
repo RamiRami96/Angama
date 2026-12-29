@@ -1,6 +1,7 @@
 import { Club } from "../generated/prisma/client.js";
 
 export type ClubRow = Club & {
+    seatsTaken: number;
     organizerId: string;
     organizerName: string;
     myStatus: string;

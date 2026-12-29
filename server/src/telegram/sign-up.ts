@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Composer, InlineKeyboard } from 'grammy';
 import { answerPress, changeMessage, type BotContext } from './context.js';
+import { menu } from './menu.js';
 import { isValidName, TelegramUsers, type Interest } from './telegram.users.js';
 import { texts } from './texts.js';
 
@@ -28,7 +29,7 @@ export class SignUp {
             const user = await this.users.comeBack(ctx.from.id, ctx.chatId);
 
             if (user) {
-                await ctx.reply(texts.welcomeBack(user.name));
+                await ctx.reply(texts.welcomeBack(user.name), { reply_markup: menu });
                 ctx.session = undefined;
                 return;
             }
@@ -66,7 +67,7 @@ export class SignUp {
             const chosen = (await this.users.interests()).filter(({ id }) => interestIds.includes(id));
 
             await changeMessage(ctx, texts.interestsSaved(chosen.map((interest) => interest.name)));
-            await ctx.reply(texts.welcome(user.name));
+            await ctx.reply(texts.welcome(user.name), { reply_markup: menu });
             await answerPress(ctx);
             ctx.session = undefined;
         });

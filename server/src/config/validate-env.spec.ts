@@ -56,4 +56,9 @@ describe('validateApiEnv', () => {
       expect(start).not.toThrow(secret);
     }
   });
+
+  it('refuses a time zone that does not exist', () => {
+    expect(validateApiEnv({ ...bot, TELEGRAM_TIME_ZONE: 'Europe/Berlin' })).toBeTruthy();
+    expect(() => validateApiEnv({ ...bot, TELEGRAM_TIME_ZONE: 'Almaty' })).toThrow('TELEGRAM_TIME_ZONE must be a time zone, such as Asia/Almaty');
+  });
 });

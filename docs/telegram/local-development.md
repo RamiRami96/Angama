@@ -30,6 +30,15 @@ pnpm telegram poll
 
 Send `/start` to your bot. `poll` fetches updates from Telegram and passes them to the webhook on your computer. The server runs the same code as in production, and you need no public address.
 
+## 4. Add sample clubs
+
+```bash
+pnpm sample-clubs            # 25 clubs for every filter, some of them full
+pnpm sample-clubs --remove
+```
+
+Run it again when the clubs are in the past. It works only with a database on your computer.
+
 ## How the webhook behaves
 
 | Answer | Meaning |

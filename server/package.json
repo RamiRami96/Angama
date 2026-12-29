@@ -22,6 +22,7 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "replay": "node scripts/replay-dead.mjs",
     "telegram": "node scripts/telegram.mjs",
+    "sample-clubs": "node scripts/sample-clubs.mjs",
     "start:worker": "node --import ./dist/instrument.js dist/worker"
   },
   "dependencies": {

@@ -2,7 +2,7 @@ import { HttpStatus, INestApplication, Logger } from '@nestjs/common';
 import { Redis } from 'ioredis';
 import { CacheService } from '../src/cache/cache.service.js';
 import { FakeTelegram, nextUpdateId, send, startUpdate, TOKEN, turnBotOn } from './fake-telegram.js';
-import { closeTestApp, createTestApp, resetRateLimits } from './helpers.js';
+import { closeTestApp, createTestApp, resetDb, resetRateLimits } from './helpers.js';
 
 describe('Telegram bot switched off (e2e)', () => {
   it('starts without a token, and the webhook does not exist', async () => {
@@ -37,7 +37,10 @@ describe('Telegram webhook (e2e)', () => {
     vi.unstubAllEnvs();
   });
 
-  beforeEach(() => telegram.reset());
+  beforeEach(async () => {
+    await resetDb(app);
+    telegram.reset();
+  });
 
   it('answers /start', async () => {
     await send(app, startUpdate(42)).expect(HttpStatus.OK);

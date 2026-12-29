@@ -3,6 +3,8 @@ import { Bot, BotError, GrammyError, session } from 'grammy';
 import type { Update } from 'grammy/types';
 import { CacheService } from '../cache/cache.service.js';
 import { answerPress, type BotContext, type Conversation } from './context.js';
+import { FindClubs } from './find-clubs.js';
+import { menu } from './menu.js';
 import { SignUp } from './sign-up.js';
 import { texts } from './texts.js';
 
@@ -17,6 +19,7 @@ export class TelegramBot {
     constructor(
         private readonly cache: CacheService,
         private readonly signUp: SignUp,
+        private readonly findClubs: FindClubs,
     ) {}
 
     async handle(update: Update): Promise<void> {
@@ -54,13 +57,14 @@ export class TelegramBot {
             },
         }));
 
-        chat.command('help', (ctx) => ctx.reply(texts.help));
+        chat.command('help', (ctx) => ctx.reply(texts.help, { reply_markup: menu }));
         chat.command('cancel', async (ctx) => {
             await ctx.reply(ctx.session ? texts.cancelled : texts.nothingToCancel);
             ctx.session = undefined;
         });
 
         chat.use(this.signUp.handlers());
+        chat.use(this.findClubs.handlers());
 
         // Must stay last: whatever nobody above has answered.
         chat.on('callback_query', (ctx) => answerPress(ctx, texts.oldButton));

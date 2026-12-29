@@ -6,6 +6,14 @@ export function validateEnv(env: Record<string, unknown>, required = ['DATABASE_
     return env;
 }
 
+function isTimeZone(zone: string) {
+    try {
+        return Boolean(new Intl.DateTimeFormat('en', { timeZone: zone }));
+    } catch {
+        return false;
+    }
+}
+
 // Avatars on a server's own disk are invisible to the other servers.
 export function validateApiEnv(env: Record<string, unknown>) {
     const needsBucket = env.NODE_ENV === 'production' && env.SHARED_UPLOADS !== 'true';
@@ -26,6 +34,10 @@ export function validateApiEnv(env: Record<string, unknown>) {
     // Telegram allows 1 to 256 of these characters. 16 is our minimum, so that nobody can guess it.
     if (botEnabled && !/^[\w-]{16,256}$/.test(env.TELEGRAM_WEBHOOK_SECRET as string)) {
         throw new Error('TELEGRAM_WEBHOOK_SECRET must be 16 to 256 letters, digits, _ or -');
+    }
+
+    if (env.TELEGRAM_TIME_ZONE && !isTimeZone(env.TELEGRAM_TIME_ZONE as string)) {
+        throw new Error('TELEGRAM_TIME_ZONE must be a time zone, such as Asia/Almaty');
     }
 
     return env;
