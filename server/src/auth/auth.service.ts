@@ -53,7 +53,7 @@ export class AuthService {
                 WHERE name = ANY(${interests})
             `
 
-            await this.sendVerificationEmail(row.id, row.email, tx);
+            await this.sendVerificationEmail(row.id, email.toLowerCase(), tx);
 
             return row
         })
@@ -79,7 +79,8 @@ export class AuthService {
             `
         const row = rows[0];
 
-        if (!row) {
+        // A Telegram user has no password.
+        if (!row?.passwordHash) {
             throw new UnauthorizedException('Wrong email or password')
         }
 
@@ -144,7 +145,7 @@ export class AuthService {
     }
 
     async resendVerification(userId: string): Promise<void> {
-        const rows = await this.prisma.$queryRaw<{ email: string }[]>`
+        const rows = await this.prisma.$queryRaw<{ email: string | null }[]>`
             SELECT email FROM "User" WHERE id = ${userId}
         `
 
@@ -152,7 +153,11 @@ export class AuthService {
 
         if (!user) throw new UnauthorizedException('Log in first');
 
-        await this.prisma.$transaction((tx) => this.sendVerificationEmail(userId, user.email, tx));
+        const { email } = user;
+
+        if (!email) throw new BadRequestException('This account has no email');
+
+        await this.prisma.$transaction((tx) => this.sendVerificationEmail(userId, email, tx));
     }
 
     async verifyEmail({ token }: TokenDto): Promise<void> {

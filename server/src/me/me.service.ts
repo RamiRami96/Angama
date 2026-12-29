@@ -85,9 +85,11 @@ export class MeService {
     }
 
     async remove(userId: string, password: string): Promise<void> {
-        const users = await this.prisma.$queryRaw<{ passwordHash: string }[]>`SELECT "passwordHash" FROM "User" WHERE id = ${userId}`;
+        const users = await this.prisma.$queryRaw<{ passwordHash: string | null }[]>`SELECT "passwordHash" FROM "User" WHERE id = ${userId}`;
 
         if (!users[0]) throw new UnauthorizedException('Log in first');
+
+        if (!users[0].passwordHash) throw new ForbiddenException('This account has no password');
 
         const passwordMatches = await bcrypt.compare(password, users[0].passwordHash);
 

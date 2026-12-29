@@ -4,7 +4,7 @@ import { ClubResponse } from '../../clubs/dto/club.response.js';
 export class MeResponse {
     @ApiProperty() id: string;
     @ApiProperty({ example: 'Dana' }) name: string;
-    @ApiProperty({ example: 'dana@example.com' }) email: string;
+    @ApiProperty({ type: String, nullable: true, example: 'dana@example.com', description: 'Null for a Telegram user' }) email: string | null;
     @ApiProperty({ example: 'Berlin' }) city: string;
     @ApiProperty({ type: String, nullable: true, example: 'https://files.example.com/avatars/3f2c.jpg' }) avatarUrl: string | null;
     @ApiProperty({ type: [String], example: ['English', 'Debate'] }) interests: string[];

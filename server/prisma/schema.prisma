@@ -26,12 +26,17 @@ enum ClubType {
 model User {
   id              String         @id @default(uuid())
   name            String
-  email           String         @unique
-  passwordHash    String
+  email           String?        @unique
+  passwordHash    String?
   city            String         @default("")
   avatarUrl       String?
   emailVerifiedAt DateTime?
   createdAt       DateTime       @default(now())
+
+  telegramId        BigInt?   @unique
+  telegramChatId    BigInt?
+  telegramBlockedAt DateTime? // the user blocked the bot, so it cannot write to them
+
   interests       Interest[]
   hostedClub      Club?
   applications    Application[]
