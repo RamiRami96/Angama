@@ -101,6 +101,19 @@ services:
       - ./monitoring/prometheus.docker.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
 
+  # Only from this computer: http://localhost:3001, admin / admin at the first login
+  grafana:
+    image: grafana/grafana:13.4.0
+    ports:
+      - '127.0.0.1:3001:3000'
+    environment:
+      ANGAMA_DASHBOARDS: /dashboards
+    volumes:
+      - ./monitoring/grafana/dashboards:/dashboards:ro
+      - ./monitoring/grafana/provisioning/dashboards/angama.yml:/etc/grafana/provisioning/dashboards/angama.yml:ro
+      - ./monitoring/grafana/prometheus.docker.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - grafana:/var/lib/grafana
+
   # No ports: only nginx is reachable from outside.
   server:
     build: .
@@ -133,6 +146,7 @@ services:
       DATABASE_URL: postgresql://angama:angama@${DB_ADDRESS:-db:5432}/angama
       RABBITMQ_URL: amqp://angama:angama@rabbitmq:5672
       OTEL_SERVICE_NAME: angama-worker
+      METRICS_PORT: 9101 # only for prometheus, not published
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -143,3 +157,4 @@ volumes:
   pgdata:
   pgreplica:
   uploads:
+  grafana:

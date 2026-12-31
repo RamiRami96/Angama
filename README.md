@@ -40,8 +40,9 @@ Or start everything in Docker (needs `JWT_SECRET` in `server/.env`): `docker com
 | `TELEGRAM_BOT_ENABLED` | `true` turns the Telegram bot on. Off by default. See [local development](docs/telegram/local-development.md) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` | Required when the bot is on |
 | `TELEGRAM_TIME_ZONE` | The bot shows all dates in this zone. Default `Asia/Almaty` |
+| `METRICS_PORT` | The worker serves its own `/metrics` on this port. Off by default |
 
-Do not expose `/metrics` to the internet.
+Do not expose `/metrics` or `METRICS_PORT` to the internet.
 
 ## Client
 

@@ -1,7 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Bot, BotError, GrammyError, session } from 'grammy';
+import { Bot, BotError, GrammyError, session, type NextFunction } from 'grammy';
 import type { Update } from 'grammy/types';
 import { CacheService } from '../cache/cache.service.js';
+import { telegramLimited } from '../metrics/metrics.js';
 import { Apply } from './apply.js';
 import { answerPress, type BotContext, type Conversation } from './context.js';
 import { FindClubs } from './find-clubs.js';
@@ -15,6 +16,7 @@ import { SignUp } from './sign-up.js';
 import { texts } from './texts.js';
 
 const FORBIDDEN = 403; 
+export const UPDATES_PER_MINUTE = 60; // for one user
 const CONVERSATION_SECONDS = 60 * 60;
 
 @Injectable()
@@ -58,6 +60,8 @@ export class TelegramBot {
 
         const chat = bot.chatType('private');
 
+        chat.use((ctx, next) => this.limit(ctx, ctx.from.id, next));
+
         // Saved only after everything below has worked, so a failed update starts again from the same point.
         chat.use(session<Conversation | undefined, BotContext>({
             prefix: 'telegram:session:',
@@ -91,5 +95,19 @@ export class TelegramBot {
         chat.on('message', (ctx) => ctx.reply(texts.unknown));
 
         return bot;
+    }
+
+    // Counted in Redis, so all servers share the limit. An update that is too much counts as done.
+    private async limit(ctx: BotContext, userId: number, next: NextFunction) {
+        if (process.env.THROTTLE_DISABLED === 'true') return next();
+
+        const { count } = await this.cache.count(`throttle:telegram:${userId}`, 60_000);
+
+        if (count <= UPDATES_PER_MINUTE) return next();
+
+        telegramLimited.inc();
+
+        if (ctx.callbackQuery) await answerPress(ctx, texts.tooMany);
+        else if (count === UPDATES_PER_MINUTE + 1) await ctx.reply(texts.tooMany); // once, not for every message
     }
 }

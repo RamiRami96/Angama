@@ -14,6 +14,13 @@ scrape_configs:
         port: 3000
         refresh_interval: 15s
 
+  - job_name: angama-worker
+    dns_sd_configs:
+      - names: ['worker']
+        type: A
+        port: 9101
+        refresh_interval: 15s
+
   - job_name: rabbitmq
     metrics_path: /metrics/detailed
     params:

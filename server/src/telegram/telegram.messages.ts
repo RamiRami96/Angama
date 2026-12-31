@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Api, GrammyError, InlineKeyboard } from 'grammy';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { telegramMessages } from '../metrics/metrics.js';
 import { Db, OutboxService } from '../outbox/outbox.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RequestDetailsService } from '../applications/request-details.js';
@@ -60,8 +61,11 @@ export class TelegramMessages {
 
         try {
             await this.send(Number(rows[0].chatId), content.text, content.buttons);
+            telegramMessages.inc({ result: 'sent' });
         } catch (error) {
             const code = error instanceof GrammyError ? error.error_code : undefined;
+
+            telegramMessages.inc({ result: code === 403 ? 'blocked' : code === 400 ? 'refused' : 'failed' });
 
             if (code === 403) {
                 await this.prisma.$executeRaw`UPDATE "User" SET "telegramBlockedAt" = (NOW() AT TIME ZONE 'UTC') WHERE id = ${userId}`;

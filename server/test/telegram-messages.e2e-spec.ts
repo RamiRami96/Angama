@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { ApplyToClubCommand } from '../src/applications/commands/apply-to-club.command.js';
 import { ReviewRequestCommand } from '../src/applications/commands/review-request.command.js';
 import { DeleteClubCommand } from '../src/clubs/commands/delete-club.command.js';
+import { telegramMessages } from '../src/metrics/metrics.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { QueueService } from '../src/queue/queue.service.js';
 import { TELEGRAM_QUEUE, TelegramMessages } from '../src/telegram/telegram.messages.js';
@@ -340,6 +341,22 @@ describe('Messages from the bot (e2e, needs RabbitMQ on localhost:5672)', () => 
     expect(await prisma.application.count()).toBe(1);
     expect(texted()).toEqual([received]);
     expect(JSON.stringify(logs.flatMap((log) => log.mock.calls))).not.toContain(TOKEN);
+  });
+
+  it.each([
+    ['sent', 1, []],
+    ['failed', 1, [{ status: 502 }]],
+    ['refused', 1, [{ status: 400 }]],
+    ['blocked', 1, [{ status: 403 }]],
+    ['failed', 0, [{ status: 429, body: { parameters: { retry_after: 1 } } }]], // waiting for a turn is not a failure
+  ])('counts "%s" messages: %i', async (result, expected, answers) => {
+    const count = async () => (await telegramMessages.get()).values.find(({ labels }) => labels.result === result)?.value ?? 0;
+    const before = await count();
+    telegram.answers = answers;
+    await applyNow();
+    await processed(1);
+
+    expect(await count()).toBe(before + expected);
   });
 
   it('keeps a message in telegram.dead after the last try', async () => {

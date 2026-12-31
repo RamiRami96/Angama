@@ -129,6 +129,7 @@ export const texts = {
 
     cancelled: 'Cancelled. Press /help to see what I can do.',
     nothingToCancel: 'There is nothing to cancel.',
+    tooMany: 'Too many messages. Please wait a minute.',
     oldButton: 'This button no longer works. Press /start.',
     unknown: 'Sorry, I do not understand that. Press /help to see what I can do.',
 };

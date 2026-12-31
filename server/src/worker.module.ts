@@ -6,6 +6,7 @@ import { validateWorkerEnv } from './config/validate-env.js';
 import { CleanupService } from './jobs/cleanup.service.js';
 import { MailConsumer } from './mail/mail.consumer.js';
 import { MailService } from './mail/mail.service.js';
+import { MetricsServer } from './metrics/metrics.server.js';
 import { OutboxRelay } from './outbox/outbox.relay.js';
 import { OutboxService } from './outbox/outbox.service.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -18,6 +19,6 @@ import { TelegramMessages } from './telegram/telegram.messages.js';
 
 @Module({
   imports: [ConfigModule.forRoot({ validate: validateWorkerEnv }), ScheduleModule.forRoot(), PrismaModule],
-  providers: [QueueService, OutboxService, OutboxRelay, MailService, MailConsumer, PushService, PushConsumer, TelegramMessages, RequestDetailsService, TelegramConsumer, Reminders, CleanupService],
+  providers: [QueueService, OutboxService, OutboxRelay, MailService, MailConsumer, PushService, PushConsumer, TelegramMessages, RequestDetailsService, TelegramConsumer, Reminders, CleanupService, MetricsServer],
 })
 export class WorkerModule {}

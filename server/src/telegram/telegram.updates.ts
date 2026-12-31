@@ -1,6 +1,7 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import type { Update } from 'grammy/types';
 import { CacheService } from '../cache/cache.service.js';
+import { telegramUpdates } from '../metrics/metrics.js';
 import { TelegramBot } from './telegram.bot.js';
 
 const LOCK_MS = 60_000; // must be longer than handling one update can take. Only a crashed server keeps a lock this long
@@ -21,6 +22,17 @@ export class TelegramUpdates {
     ) {}
 
     async handle(update: Update): Promise<void> {
+        const stop = telegramUpdates.startTimer();
+
+        try {
+            stop({ result: await this.handleOnce(update) });
+        } catch (error) {
+            stop({ result: 'failed' });
+            throw error;
+        }
+    }
+
+    private async handleOnce(update: Update): Promise<'done' | 'repeated'> {
         const release = await this.cache.lock(`telegram:lock:${chatOf(update)}`, LOCK_MS, WAIT_MS);
 
         if (!release) throw new ServiceUnavailableException('This chat is busy');
@@ -30,7 +42,7 @@ export class TelegramUpdates {
 
             if (await this.cache.isMarked(done)) {
                 this.logger.log(`Update ${update.update_id} came again, skipped`);
-                return;
+                return 'repeated';
             }
 
             await this.bot.handle(update);
@@ -38,6 +50,8 @@ export class TelegramUpdates {
             // Only now: an update that failed must be able to run again.
             await this.cache.mark(done, REMEMBER_SECONDS);
             this.logger.log(`Update ${update.update_id} done`);
+
+            return 'done';
         } catch (error) {
             this.logger.warn(`Update ${update.update_id} failed, Telegram will send it again`);
             throw error;

@@ -1,7 +1,10 @@
 import { HttpStatus, INestApplication, Logger } from '@nestjs/common';
 import { Redis } from 'ioredis';
 import { CacheService } from '../src/cache/cache.service.js';
-import { FakeTelegram, nextUpdateId, send, startUpdate, TOKEN, turnBotOn } from './fake-telegram.js';
+import { telegramLimited, telegramUpdates } from '../src/metrics/metrics.js';
+import { UPDATES_PER_MINUTE } from '../src/telegram/telegram.bot.js';
+import { texts } from '../src/telegram/texts.js';
+import { FakeTelegram, nextUpdateId, pressUpdate, send, startUpdate, textUpdate, TOKEN, turnBotOn } from './fake-telegram.js';
 import { closeTestApp, createTestApp, resetDb, resetRateLimits } from './helpers.js';
 
 describe('Telegram bot switched off (e2e)', () => {
@@ -148,6 +151,59 @@ describe('Telegram webhook (e2e)', () => {
 
     vi.stubEnv('THROTTLE_DISABLED', 'true');
     await resetRateLimits();
+  });
+
+  it('counts every update once, by its result', async () => {
+    const count = async (result: string) =>
+      (await telegramUpdates.get()).values.find(({ metricName, labels }) => metricName?.endsWith('_count') && labels.result === result)?.value ?? 0;
+    const before = await Promise.all(['done', 'repeated', 'failed'].map(count));
+
+    const update = startUpdate();
+    telegram.answers = [{ status: 500 }];
+    await send(app, update);
+    await send(app, update);
+    await send(second, update);
+
+    expect(await Promise.all(['done', 'repeated', 'failed'].map(count))).toEqual(before.map((value) => value + 1));
+  });
+
+  describe('limit for one user', () => {
+    const limited = async () => (await telegramLimited.get()).values[0].value;
+
+    beforeEach(async () => {
+      await resetRateLimits();
+      vi.stubEnv('THROTTLE_DISABLED', 'false');
+      for (let i = 0; i < UPDATES_PER_MINUTE; i++) await send(i % 2 ? app : second, textUpdate('hello', 42)).expect(HttpStatus.OK);
+      telegram.reset();
+    });
+
+    afterEach(async () => {
+      vi.stubEnv('THROTTLE_DISABLED', 'true');
+      await resetRateLimits();
+    });
+
+    it('says it once, then stays silent, on any server, and still answers buttons', async () => {
+      const before = await limited();
+      const update = textUpdate('hello', 42);
+      await send(app, update).expect(HttpStatus.OK);
+      await send(second, update).expect(HttpStatus.OK); // the same update again
+      await send(second, textUpdate('/start', 42)).expect(HttpStatus.OK);
+      expect(telegram.sent).toEqual([expect.objectContaining({ chat_id: 42, text: texts.tooMany })]);
+
+      await send(app, pressUpdate('find:all', 42)).expect(HttpStatus.OK);
+      expect(telegram.bodies('answerCallbackQuery')).toEqual([expect.objectContaining({ text: texts.tooMany })]);
+      expect(telegram.calls).toHaveLength(2);
+      expect(await limited()).toBe(before + 3);
+    });
+
+    it('does not touch other users, and ends by itself', async () => {
+      await send(app, startUpdate(43)).expect(HttpStatus.OK);
+      expect(telegram.sent).toEqual([expect.objectContaining({ chat_id: 43, text: texts.askInterests })]);
+
+      await resetRateLimits(); // what the expiry time does after a minute
+      await send(app, startUpdate(42)).expect(HttpStatus.OK);
+      expect(telegram.sent[1]).toMatchObject({ chat_id: 42, text: texts.askInterests });
+    });
   });
 
   it('fails without an answer when Redis is down, so Telegram sends the update again', async () => {

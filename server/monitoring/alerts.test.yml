@@ -1,0 +1,43 @@
+# promtool test rules monitoring/alerts.test.yml
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: a healthy bot is quiet
+    interval: 1m
+    input_series:
+      - { series: 'up{job="angama-worker"}', values: '1x30' }
+      - { series: 'telegram_update_duration_seconds_count{result="done"}', values: '0+100x30' }
+      - { series: 'telegram_update_duration_seconds_count{result="failed"}', values: '0+1x30' }
+      - { series: 'telegram_update_duration_seconds_bucket{result="done",le="0.5"}', values: '0+100x30' }
+      - { series: 'telegram_update_duration_seconds_bucket{result="done",le="+Inf"}', values: '0+100x30' }
+      - { series: 'telegram_messages_total{result="sent"}', values: '0+50x30' }
+      - { series: 'telegram_messages_total{result="blocked"}', values: '0+20x30' }
+      - { series: 'telegram_messages_total{result="failed"}', values: '0x30' }
+      - { series: 'rabbitmq_detailed_queue_messages_ready{queue="telegram"}', values: '5x30' }
+    alert_rule_test:
+      - { eval_time: 20m, alertname: WorkerDown }
+      - { eval_time: 20m, alertname: BotUpdatesFail }
+      - { eval_time: 20m, alertname: BotSlow }
+      - { eval_time: 20m, alertname: BotMessagesFail }
+      - { eval_time: 20m, alertname: BotQueueLong }
+
+  - name: a broken bot is not
+    interval: 1m
+    input_series:
+      - { series: 'telegram_update_duration_seconds_count{result="done"}', values: '0+10x30' }
+      - { series: 'telegram_update_duration_seconds_count{result="failed"}', values: '0+5x30' }
+      - { series: 'telegram_update_duration_seconds_bucket{result="done",le="5"}', values: '0x30' }
+      - { series: 'telegram_update_duration_seconds_bucket{result="done",le="10"}', values: '0+10x30' }
+      - { series: 'telegram_update_duration_seconds_bucket{result="done",le="+Inf"}', values: '0+10x30' }
+      - { series: 'telegram_messages_total{result="sent"}', values: '0+10x30' }
+      - { series: 'telegram_messages_total{result="refused"}', values: '0+5x30' }
+      - { series: 'rabbitmq_detailed_queue_messages_ready{queue="telegram"}', values: '500x30' }
+    alert_rule_test:
+      - { eval_time: 20m, alertname: WorkerDown, exp_alerts: [{ exp_annotations: { summary: 'No worker answers Prometheus, so mail, push and bot messages wait' } }] }
+      - { eval_time: 20m, alertname: BotUpdatesFail, exp_alerts: [{ exp_annotations: { summary: 'More than 5% of Telegram updates fail, look for "failed" in the server logs' } }] }
+      - { eval_time: 20m, alertname: BotSlow, exp_alerts: [{ exp_annotations: { summary: '95% of Telegram updates take longer than 3 seconds' } }] }
+      - { eval_time: 20m, alertname: BotMessagesFail, exp_alerts: [{ exp_annotations: { summary: 'More than 10% of bot messages are not delivered, look at the worker logs' } }] }
+      - { eval_time: 20m, alertname: BotQueueLong, exp_alerts: [{ exp_labels: { queue: telegram }, exp_annotations: { summary: 'Over 100 bot messages have waited for 5 minutes, check the worker' } }] }

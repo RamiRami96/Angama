@@ -42,4 +42,25 @@ export const dbConnections = new Gauge({
     labelNames: ['state'],
 });
 
+export const telegramUpdates = new Histogram({
+    name: 'telegram_update_duration_seconds',
+    help: 'Time to handle an update from Telegram, with the wait for other updates of the chat',
+    labelNames: ['result'],
+});
+
+export const telegramLimited = new Counter({
+    name: 'telegram_updates_limited_total',
+    help: 'Updates that were not handled because the user sent too many',
+});
+
+export const telegramMessages = new Counter({
+    name: 'telegram_messages_total',
+    help: 'Messages the bot tried to send by itself. A failed message is tried again and counted again',
+    labelNames: ['result'],
+});
+
+// Start at 0: Prometheus cannot see the first failure as an increase if the series begins with it.
+for (const result of ['done', 'repeated', 'failed']) telegramUpdates.zero({ result });
+for (const result of ['sent', 'blocked', 'refused', 'failed']) telegramMessages.inc({ result }, 0);
+
 export { register };
