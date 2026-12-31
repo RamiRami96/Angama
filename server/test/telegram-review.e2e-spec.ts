@@ -76,7 +76,7 @@ describe('Telegram approve and decline (e2e)', () => {
 
     expect(await statusOf(id)).toBe('approved');
     expect(shown()).toMatch(new RegExp(`Dana[^]*${texts.decision.approved}$`));
-    expect(telegram.bodies('editMessageText').at(-1)?.reply_markup).toBeUndefined();
+    expect(labels()).toEqual([texts.toRequests]);
     await vi.waitFor(() => expect(toldTo(101)).toEqual([texts.messages.request_approved('Zebra')]));
   });
 
@@ -127,7 +127,7 @@ describe('Telegram approve and decline (e2e)', () => {
     await press(`request:approve:${other}`);
     expect(lastAnswer()).toBe(texts.clubFull);
     expect(shown()).toContain('No free seats');
-    expect(labels()).toEqual([texts.approve, texts.decline]);
+    expect(labels()).toEqual([texts.approve, texts.decline, texts.toRequests]);
 
     await press(`request:decline:${other}`);
     expect(await statusOf(other)).toBe('declined');

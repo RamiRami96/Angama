@@ -5,7 +5,7 @@ import { AlreadyReviewedException, ClubFullException } from '../applications/app
 import { ReviewRequestCommand } from '../applications/commands/review-request.command.js';
 import { RequestDetailsService } from '../applications/request-details.js';
 import { answerPress, changeMessage, type BotContext } from './context.js';
-import { formatRequest } from './format-request.js';
+import { formatRequestForHost } from './format-request.js';
 import { TelegramUsers } from './telegram.users.js';
 import { texts } from './texts.js';
 
@@ -39,7 +39,7 @@ export class Review {
             }
 
             const request = await this.requests.find(requestId, user.id);
-            const { text, buttons } = request ? formatRequest(request) : { text: texts.requestGone, buttons: undefined };
+            const { text, buttons } = request ? formatRequestForHost(request) : { text: texts.requestGone, buttons: undefined };
 
             await changeMessage(ctx, text, { reply_markup: buttons, link_preview_options: { is_disabled: true } });
             await answerPress(ctx, answer);

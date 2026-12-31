@@ -1,4 +1,5 @@
 import { GrammyError, type Context, type SessionFlavor } from 'grammy';
+import type { ClubDraft } from './club-draft.js';
 
 // The question the bot is waiting for. Kept in Redis, so any server can continue.
 export type Conversation =
@@ -7,7 +8,8 @@ export type Conversation =
     | { step: 'city' }
     | { step: 'edit interests'; interestIds: number[] }
     | { step: 'message'; clubId: string; title: string }
-    | { step: 'confirm'; clubId: string; title: string; message: string };
+    | { step: 'confirm'; clubId: string; title: string; message: string }
+    | { step: 'host'; id: number; draft: ClubDraft };
 
 export type BotContext = Context & SessionFlavor<Conversation | undefined>;
 

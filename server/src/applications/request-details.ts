@@ -3,6 +3,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 
 export type RequestDetails = {
     id: string;
+    clubId: string;
+    appliedAt: Date;
     status: 'pending' | 'approved' | 'declined';
     message: string;
     name: string;
@@ -20,7 +22,7 @@ export class RequestDetailsService {
 
     async find(requestId: string, hostId: string): Promise<RequestDetails | undefined> {
         const rows = await this.prisma.$queryRaw<RequestDetails[]>`
-            SELECT a.id, CAST(a.status AS text) AS status, a.message, u.name, u.city,
+            SELECT a.id, a."clubId", a."appliedAt", CAST(a.status AS text) AS status, a.message, u.name, u.city,
                 ARRAY(SELECT i.name FROM "_InterestToUser" iu
                     JOIN "Interest" i ON i.id = iu."A"
                     WHERE iu."B" = u.id ORDER BY i.name) AS interests,

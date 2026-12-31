@@ -1,7 +1,7 @@
-import { ConflictException } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { CacheService, CLUBS_CACHE } from '../../cache/cache.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { AlreadyHostingException, ClubInPastException } from '../clubs.errors.js';
 import { CreateClubCommand } from './create-club.command.js';
 
 @CommandHandler(CreateClubCommand)
@@ -12,6 +12,8 @@ export class CreateClubHandler implements ICommandHandler<CreateClubCommand> {
     ) {}
 
     async execute({ userId, dto }: CreateClubCommand): Promise<string> {
+        if (new Date(dto.startsAt) <= new Date()) throw new ClubInPastException();
+
         const clubId = await this.prisma.$transaction(async (tx) => {
             const rows = await tx.$queryRaw<{ id: string }[]>`
                 INSERT INTO "Club" 
@@ -24,7 +26,7 @@ export class CreateClubHandler implements ICommandHandler<CreateClubCommand> {
 
             const row = rows[0];
 
-            if (!row) throw new ConflictException('You already host a club')
+            if (!row) throw new AlreadyHostingException()
 
             if (dto.interests.length) {
                 await tx.$executeRaw`

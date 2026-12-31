@@ -86,7 +86,7 @@ describe('Telegram find clubs (e2e)', () => {
   it('gives a known user the keyboard with "Find a club"', async () => {
     await say('/start');
 
-    expect(telegram.sent[0].reply_markup).toMatchObject({ keyboard: [[{ text: texts.find }, { text: texts.myClubs }], [{ text: texts.profile }]] });
+    expect(telegram.sent[0].reply_markup).toMatchObject({ keyboard: [[{ text: texts.find }, { text: texts.host }], [{ text: texts.myClubs }, { text: texts.profile }]] });
   });
 
   it('shows the filters, and then a club in the same message', async () => {

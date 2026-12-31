@@ -10,6 +10,14 @@ describe('Clubs and applications (e2e)', () => {
   afterAll(() => closeTestApp(app));
   beforeEach(() => resetDb(app));
 
+  // The API does not allow such a small club, but it is the shortest way to a full one.
+  const createOneSeatClub = async (token: string) => {
+    const club = await createClub(app, token);
+    await app.get(PrismaService).club.update({ where: { id: club.id }, data: { seatsTotal: 1 } });
+
+    return club;
+  };
+
   const getClub = (token: string, clubId: string) =>
     request(app.getHttpServer()).get(`/v1/clubs/${clubId}`).set(authHeader(token));
 
@@ -36,7 +44,7 @@ describe('Clubs and applications (e2e)', () => {
         .post('/v1/clubs')
         .set(authHeader(host.token))
         .send({
-          title: 'Second', description: 'x', type: 'speaking', startsAt: new Date(Date.now() + 86_400_000).toISOString(),
+          title: 'Second', description: 'Practice together', type: 'speaking', startsAt: new Date(Date.now() + 86_400_000).toISOString(),
           durationMin: 60, seatsTotal: 5, language: 'English', place: 'Online', interests: [],
         })
         .expect(409);
@@ -195,7 +203,7 @@ describe('Clubs and applications (e2e)', () => {
       const host = await registerUser(app);
       const first = await registerUser(app);
       const late = await registerUser(app);
-      const club = await createClub(app, host.token, { seatsTotal: 1 });
+      const club = await createOneSeatClub(host.token);
 
       const application = (await apply(app, first.token, club.id)).body;
       await review(app, host.token, application.id, 'approved').expect(200);
@@ -207,7 +215,7 @@ describe('Clubs and applications (e2e)', () => {
       const host = await registerUser(app);
       const first = await registerUser(app);
       const second = await registerUser(app);
-      const club = await createClub(app, host.token, { seatsTotal: 1 });
+      const club = await createOneSeatClub(host.token);
 
       const a = (await apply(app, first.token, club.id)).body;
       const b = (await apply(app, second.token, club.id)).body;
@@ -219,7 +227,7 @@ describe('Clubs and applications (e2e)', () => {
     it('frees the seat when a member leaves', async () => {
       const host = await registerUser(app);
       const member = await registerUser(app);
-      const club = await createClub(app, host.token, { seatsTotal: 1 });
+      const club = await createOneSeatClub(host.token);
       const application = (await apply(app, member.token, club.id)).body;
       await review(app, host.token, application.id, 'approved').expect(200);
 
@@ -289,7 +297,8 @@ describe('Clubs and applications (e2e)', () => {
   it('refuses a request to a club that has started with 409', async () => {
     const host = await registerUser(app);
     const guest = await registerUser(app);
-    const club = await createClub(app, host.token, { startsAt: new Date(Date.now() - 60_000).toISOString() });
+    const club = await createClub(app, host.token);
+    await app.get(PrismaService).club.update({ where: { id: club.id }, data: { startsAt: new Date(Date.now() - 60_000) } });
 
     const res = await apply(app, guest.token, club.id).expect(HttpStatus.CONFLICT);
 

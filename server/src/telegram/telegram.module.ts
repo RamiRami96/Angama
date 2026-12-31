@@ -3,6 +3,8 @@ import { MeModule } from '../me/me.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { Apply } from './apply.js';
 import { FindClubs } from './find-clubs.js';
+import { Host } from './host.js';
+import { HostedClub } from './hosted-club.js';
 import { MyClubs } from './my-clubs.js';
 import { Profile } from './profile.js';
 import { Review } from './review.js';
@@ -17,6 +19,6 @@ import { TelegramUsers } from './telegram.users.js';
 @Module({
     imports: [MeModule, PrismaModule, TelegramMessagesModule],
     controllers: [TelegramController],
-    providers: [Apply, FindClubs, MyClubs, Profile, Review, SignUp, TelegramBot, TelegramUpdates, TelegramUsers],
+    providers: [Apply, FindClubs, Host, HostedClub, MyClubs, Profile, Review, SignUp, TelegramBot, TelegramUpdates, TelegramUsers],
 })
 export class TelegramModule {}

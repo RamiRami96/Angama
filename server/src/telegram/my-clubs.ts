@@ -3,11 +3,12 @@ import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { Composer, InlineKeyboard } from 'grammy';
 import { LeaveClubCommand } from '../applications/commands/leave-club.command.js';
 import type { ClubListItem } from '../clubs/clubs.model.js';
-import { FindClubQuery } from '../clubs/queries/find-club.query.js';
 import { MeService } from '../me/me.service.js';
 import { Apply } from './apply.js';
 import { answerPress, changeMessage, type BotContext } from './context.js';
+import { findClub } from './find-club.js';
 import { cut, formatClub, formatDate } from './format-club.js';
+import { HostedClub } from './hosted-club.js';
 import { TelegramUsers } from './telegram.users.js';
 import { texts } from './texts.js';
 
@@ -23,6 +24,7 @@ export class MyClubs {
         private readonly me: MeService,
         private readonly users: TelegramUsers,
         private readonly apply: Apply,
+        private readonly hosted: HostedClub,
     ) {}
 
     handlers() {
@@ -59,7 +61,7 @@ export class MyClubs {
         if (action === 'page') return this.list(userId, Number(value) || 0);
         if (action === 'left') return this.leave(value, userId);
 
-        const club = await this.findClub(value, userId);
+        const club = await findClub(this.queries, value, userId);
 
         if (!club) return { text: texts.clubDeleted, buttons: toList() };
         if (action === 'open') return this.open(club, userId);
@@ -90,6 +92,8 @@ export class MyClubs {
     }
 
     private async open(club: ClubListItem, userId: string) {
+        if (club.myStatus === 'host') return this.hosted.show(club, userId);
+
         const buttons = new InlineKeyboard();
 
         if (club.myStatus === 'approved') buttons.text(texts.leave, `mine:leave:${club.id}`).row();
@@ -113,7 +117,7 @@ export class MyClubs {
     // The hosted club first, also when it is over: it must be deleted before the user can host again.
     private async findMine(userId: string) {
         const { hostedClubId } = await this.me.findMe(userId);
-        const hosted = hostedClubId ? await this.findClub(hostedClubId, userId) : undefined;
+        const hosted = hostedClubId ? await findClub(this.queries, hostedClubId, userId) : undefined;
 
         const joined = (await this.me.findAllApplications(userId))
             .map(({ club }) => club)
@@ -121,13 +125,5 @@ export class MyClubs {
             .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
 
         return hosted ? [hosted, ...joined] : joined;
-    }
-
-    private async findClub(id: string, userId: string) {
-        return this.queries.execute(new FindClubQuery(id, userId)).catch((error: unknown) => {
-            if (error instanceof NotFoundException) return undefined;
-
-            throw error;
-        });
     }
 }

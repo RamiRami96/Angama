@@ -5,6 +5,8 @@ import { CacheService } from '../cache/cache.service.js';
 import { Apply } from './apply.js';
 import { answerPress, type BotContext, type Conversation } from './context.js';
 import { FindClubs } from './find-clubs.js';
+import { Host } from './host.js';
+import { HostedClub } from './hosted-club.js';
 import { menu } from './menu.js';
 import { MyClubs } from './my-clubs.js';
 import { Profile } from './profile.js';
@@ -26,6 +28,8 @@ export class TelegramBot {
         private readonly findClubs: FindClubs,
         private readonly myClubs: MyClubs,
         private readonly profile: Profile,
+        private readonly host: Host,
+        private readonly hostedClub: HostedClub,
         private readonly apply: Apply,
         private readonly review: Review,
     ) {}
@@ -73,8 +77,11 @@ export class TelegramBot {
 
         chat.use(this.signUp.handlers());
         // The menu buttons come before apply: they are not a message to an organizer.
+        // Host comes before profile: its menu button is not a city.
         chat.use(this.findClubs.handlers());
         chat.use(this.myClubs.handlers());
+        chat.use(this.host.handlers());
+        chat.use(this.hostedClub.handlers());
         chat.use(this.profile.handlers());
         chat.use(this.apply.handlers());
         chat.use(this.review.handlers());

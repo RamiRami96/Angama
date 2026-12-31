@@ -1,3 +1,6 @@
+import { DESCRIPTION_MAX, DESCRIPTION_MIN, SEATS_MAX, SEATS_MIN, TITLE_MAX, TITLE_MIN } from '../clubs/club-rules.js';
+import { zoneName } from './parse-date.js';
+
 // All texts of the bot are here, so that languages can be added later.
 // They are sent as plain text. With HTML, names from users would have to be escaped.
 export const texts = {
@@ -10,7 +13,7 @@ export const texts = {
     welcome: (name: string) => `Nice to meet you, ${name}! Your account is ready.\n\nPress Find a club to see what is coming up.`,
     welcomeBack: (name: string) => `Welcome back, ${name}!\n\nPress Find a club to see what is coming up.`,
     startFirst: 'Press /start first.',
-    help: 'Find a club - see upcoming clubs\nMy clubs - your clubs and requests\nProfile - your city and interests\n/start - begin\n/cancel - stop the current question\n/help - show this list',
+    help: 'Find a club - see upcoming clubs\nHost a club - create your own club\nMy clubs - your clubs and requests\nProfile - your city and interests\n/start - begin\n/cancel - stop the current question\n/help - show this list',
 
     find: 'Find a club',
     chooseFilter: 'Which clubs do you want to see?',
@@ -30,10 +33,11 @@ export const texts = {
     onlyText: 'Please send text only.',
     messageTooLong: 'The message can have up to 500 characters. Please send a shorter one.',
     confirmRequest: (title: string, message: string) =>
-        `Send this request?\n\nClub: ${title}\n${message ? `Message: ${message}` : 'No message'}\n\nTo change the message, type it again.`,
+        `Send this request?\n\nClub: ${title}\n${message ? `Message: ${message}` : texts.noMessage}\n\nTo change the message, type it again.`,
     send: 'Send',
     cancel: 'Cancel',
     requestSent: (title: string) => `Request sent to "${title}". The organizer will decide.`,
+    noMessage: 'No message',
     withdraw: 'Withdraw request',
     withdrawn: 'You withdrew your request.',
     cannotWithdraw: 'This request cannot be withdrawn: it was already answered or withdrawn.',
@@ -52,6 +56,48 @@ export const texts = {
     confirmLeave: (title: string) => `Leave "${title}"? Somebody else can take your seat.`,
     leaveYes: 'Yes, leave',
     notMember: 'You are not in this club any more.',
+
+    host: 'Host a club',
+    step: (number: number, total: number) => `Step ${number} of ${total}`,
+    hostQuestions: {
+        title: () => `What is the name of the club? Use ${TITLE_MIN} to ${TITLE_MAX} characters.`,
+        type: () => 'What kind of club is it?',
+        description: () => `What will you do there? Use ${DESCRIPTION_MIN} to ${DESCRIPTION_MAX} characters.`,
+        day: () => `When does it start? Choose a day, or type the date and time (${zoneName()}), like 26 Nov ${new Date().getFullYear() + 1} 19:00.`,
+        startsAt: () => `At what time (${zoneName()})? Choose one, or type it, like 18:30.`,
+        durationMin: () => 'How long is it?',
+        language: () => 'Which language will you speak?',
+        place: () => 'Where do you meet? Press Online or type the place.',
+        seatsTotal: () => `How many seats are there, without you? Choose or type a number from ${SEATS_MIN} to ${SEATS_MAX}.`,
+    },
+    hostProblems: {
+        title: `The name must have ${TITLE_MIN} to ${TITLE_MAX} characters.`,
+        type: 'Please use the buttons.',
+        description: `The description must have ${DESCRIPTION_MIN} to ${DESCRIPTION_MAX} characters.`,
+        day: 'I cannot read this date.',
+        startsAt: 'I cannot read this time.',
+        durationMin: 'Please use the buttons.',
+        language: 'Please use the buttons.',
+        place: 'The place must have 2 to 100 characters.',
+        seatsTotal: `This must be a whole number from ${SEATS_MIN} to ${SEATS_MAX}.`,
+    },
+    dateInPast: 'This time has already passed. Please choose a later one.',
+    checkClub: 'Is everything right?',
+    publish: 'Publish',
+    startOver: 'Start again',
+    published: 'Your club is published! I will write to you when somebody wants to join.',
+    alreadyHosting: 'You already host a club. You can host one at a time:',
+
+    waiting: (total: number) => `Waiting requests: ${total}`,
+    nobodyWaits: 'Nobody is waiting for an answer.',
+    firstPage: '← First page',
+    toClub: '← Club',
+    toRequests: '← Waiting requests',
+    closeClub: 'Close the club',
+    confirmClose: (title: string, upcoming: boolean) =>
+        `Close "${title}"? The club and its requests will be deleted${upcoming ? ', and I will tell the members' : ''}. This cannot be undone.`,
+    closeYes: 'Yes, close',
+    notHosting: 'You do not host this club any more. Press Host a club to create a new one.',
 
     profile: 'Profile',
     profileText: (name: string, city: string, interests: string[]) => `${name}\nCity: ${city || 'not set'}\nInterests: ${interests.join(', ') || 'none'}`,

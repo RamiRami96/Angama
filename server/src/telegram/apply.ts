@@ -6,9 +6,9 @@ import { AlreadyAppliedException, ClubFullException, ClubStartedException, OwnCl
 import { ApplyToClubCommand, MESSAGE_MAX } from '../applications/commands/apply-to-club.command.js';
 import { WithdrawApplicationCommand } from '../applications/commands/withdraw-application.command.js';
 import type { ClubListItem } from '../clubs/clubs.model.js';
-import { FindClubQuery } from '../clubs/queries/find-club.query.js';
 import { MeService } from '../me/me.service.js';
 import { answerPress, changeMessage, cleanText, type BotContext } from './context.js';
+import { findClub } from './find-club.js';
 import { cut } from './format-club.js';
 import { TelegramUsers } from './telegram.users.js';
 import { texts } from './texts.js';
@@ -52,7 +52,7 @@ export class Apply {
 
             if (!user) return answerPress(ctx, texts.startFirst);
 
-            const club = await this.findClub(ctx.match[1], user.id);
+            const club = await findClub(this.queries, ctx.match[1], user.id);
             const reason = this.whyNot(club);
 
             if (!club || reason) return answerPress(ctx, reason);
@@ -155,14 +155,6 @@ export class Apply {
 
     private async findRequest(clubId: string, userId: string) {
         return (await this.me.findAllApplications(userId)).find(({ club }) => club.id === clubId);
-    }
-
-    private async findClub(id: string, userId: string) {
-        return this.queries.execute(new FindClubQuery(id, userId)).catch((error: unknown) => {
-            if (error instanceof NotFoundException) return undefined;
-
-            throw error;
-        });
     }
 
     // Only to answer before the user writes a message. The command decides.

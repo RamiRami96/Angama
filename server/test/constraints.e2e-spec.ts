@@ -56,7 +56,7 @@ describe('Constraint errors (e2e)', () => {
     await apply(app, gone.token, club.id).expect(HttpStatus.UNAUTHORIZED);
     await post('/v1/me/push-token', { token: 'ExponentPushToken[x]' }).expect(HttpStatus.UNAUTHORIZED);
     await post('/v1/clubs', {
-      title: 'Zebra', description: 'Talk', type: 'speaking', startsAt: '2030-01-15T18:00:00.000Z',
+      title: 'Zebra', description: 'Practice together', type: 'speaking', startsAt: '2030-01-15T18:00:00.000Z',
       durationMin: 60, seatsTotal: 5, language: 'English', place: 'Online', interests: [],
     }).expect(HttpStatus.UNAUTHORIZED);
   });
