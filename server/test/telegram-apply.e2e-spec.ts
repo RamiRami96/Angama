@@ -186,7 +186,7 @@ describe('Telegram apply to a club (e2e)', () => {
       await takeLastSeat();
       await openClub();
 
-      expect(labels()).toEqual([texts.changeFilter]);
+      expect(labels()).toEqual([texts.share, texts.changeFilter]);
     });
 
     it('shows the status instead of Apply after a decision', async () => {
@@ -196,7 +196,7 @@ describe('Telegram apply to a club (e2e)', () => {
         await openClub();
 
         expect(lastMessage()).toContain(texts.myStatus[status]);
-        expect(labels()).toEqual([texts.changeFilter]);
+        expect(labels()).toEqual([texts.share, texts.changeFilter]);
 
         await press(`apply:start:${clubId}`);
         expect(lastAnswer()).toBe(texts.myStatus[status]);
@@ -308,6 +308,6 @@ describe('Telegram apply to a club (e2e)', () => {
     await openClub();
 
     const buttons = telegram.calls.flatMap(({ body }) => body.reply_markup?.inline_keyboard?.flat() ?? []);
-    expect(Math.max(...buttons.map((button) => Buffer.byteLength(button.callback_data)))).toBeLessThanOrEqual(64);
+    expect(Math.max(...buttons.map((button) => Buffer.byteLength(button.callback_data ?? '')))).toBeLessThanOrEqual(64);
   });
 });

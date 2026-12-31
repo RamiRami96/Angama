@@ -247,4 +247,79 @@ describe('Telegram start and account (e2e)', () => {
       expect(telegram.calls).toEqual([]);
     });
   });
+
+  describe('a link to a club', () => {
+    const HOUR = 60 * 60 * 1000;
+    const labels = () => telegram.buttons.map(({ text }) => text);
+    const addClub = async (hostId?: string, hours = 24) => {
+      const prisma = app.get(PrismaService);
+      const host = hostId ?? (await prisma.user.create({ data: { name: 'Host' } })).id;
+
+      return (await prisma.club.create({
+        data: {
+          hostId: host, title: 'Zebra', description: 'Practice together', type: 'speaking', startsAt: new Date(Date.now() + hours * HOUR),
+          durationMin: 60, place: 'Online', language: 'English', seatsTotal: 5,
+        },
+      })).id;
+    };
+
+    it('shows the club to somebody with an account, with Apply', async () => {
+      await signUp();
+      await say(`/start club_${await addClub()}`);
+
+      expect(lastText()).toMatch(/^Zebra\n/);
+      expect(labels()).toEqual([texts.apply, texts.share, texts.toMyClubs]);
+    });
+
+    it('is remembered while a new user signs up, on any server, and with a name that does not fit', async () => {
+      const id = await addClub();
+      await send(app, textUpdate(`/start club_${id}`, 42, 'D')).expect(HttpStatus.OK);
+      expect(lastText()).toBe(texts.askName);
+      await send(second, textUpdate('Dana')).expect(HttpStatus.OK);
+      await say('what?'); // asks again
+      await press(button('English'));
+      const done = pressUpdate(button('Done'));
+      await send(second, done).expect(HttpStatus.OK);
+
+      const [welcome, club] = telegram.sent.slice(-2);
+      expect(welcome.text).toBe(texts.welcome('Dana'));
+      expect(club.text).toMatch(/^Zebra\n/);
+      expect(labels()).toContain(texts.apply);
+
+      const count = telegram.calls.length;
+      await send(app, done).expect(HttpStatus.OK);
+      expect(telegram.calls).toHaveLength(count);
+    });
+
+    it('shows the host their own buttons', async () => {
+      await signUp();
+      const [user] = await users();
+      await say(`/start club_${await addClub(user.id)}`);
+
+      expect(labels()).toContain(texts.closeClub);
+    });
+
+    it('cannot be shared or joined any more after the start', async () => {
+      await signUp();
+      await say(`/start club_${await addClub(undefined, -1)}`);
+
+      expect(labels()).toEqual([texts.toMyClubs]);
+    });
+
+    it('says that the club was closed', async () => {
+      await signUp();
+      const id = await addClub();
+      await app.get(PrismaService).club.delete({ where: { id } });
+      await say(`/start club_${id}`);
+
+      expect(lastText()).toBe(texts.clubDeleted);
+    });
+
+    it.each(['club_', 'club_%00', `club_${'a'.repeat(3000)}`, 'something'])('is ignored when it is broken: %.20s', async (payload) => {
+      await signUp();
+      await say(`/start ${payload}`);
+
+      expect(lastText()).toBe(texts.welcomeBack('Dana'));
+    });
+  });
 });

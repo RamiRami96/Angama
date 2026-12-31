@@ -10,6 +10,7 @@ import { answerPress, changeMessage, type BotContext } from './context.js';
 import { findClub } from './find-club.js';
 import { cut, formatClub } from './format-club.js';
 import { formatRequestForHost } from './format-request.js';
+import { shareButton } from './share.js';
 import { TelegramUsers } from './telegram.users.js';
 import { texts } from './texts.js';
 
@@ -46,11 +47,14 @@ export class HostedClub {
     }
 
     // The club with everything its host can do.
-    async show(club: ClubListItem, userId: string): Promise<View> {
+    async show(club: ClubListItem, userId: string, botName: string): Promise<View> {
         const { total } = await this.queries.execute(new FindRequestsQuery(club.id, userId, undefined));
 
-        const buttons = new InlineKeyboard()
-            .text(texts.waiting(total), `waiting:first:${club.id}`).row()
+        const buttons = new InlineKeyboard().text(texts.waiting(total), `waiting:first:${club.id}`).row();
+
+        if (club.startsAt > new Date()) buttons.add(shareButton(botName, club)).row();
+
+        buttons
             .text(texts.closeClub, `hosted:close:${club.id}`).row()
             .append(toMyClubs());
 

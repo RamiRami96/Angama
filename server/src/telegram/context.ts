@@ -3,8 +3,9 @@ import type { ClubDraft } from './club-draft.js';
 
 // The question the bot is waiting for. Kept in Redis, so any server can continue.
 export type Conversation =
-    | { step: 'name' }
-    | { step: 'interests'; name: string; interestIds: number[] }
+    | { step: 'name'; clubId?: string } // clubId: the user came from a link to this club
+    | { step: 'interests'; name: string; interestIds: number[]; clubId?: string }
+    | { step: 'edit name' }
     | { step: 'city' }
     | { step: 'edit interests'; interestIds: number[] }
     | { step: 'message'; clubId: string; title: string }
@@ -12,6 +13,9 @@ export type Conversation =
     | { step: 'host'; id: number; draft: ClubDraft };
 
 export type BotContext = Context & SessionFlavor<Conversation | undefined>;
+
+// The type says it may be missing, but every bot has one.
+export const botNameOf = (ctx: BotContext) => ctx.me.username as string;
 
 export const cleanText = (text: string) => text.replaceAll('\0', '').trim(); // PostgreSQL cannot store \0
 

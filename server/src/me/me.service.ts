@@ -11,7 +11,7 @@ import { randomUUID } from 'crypto';
 import { retryOnConflict } from '../prisma/retry.js';
 import { CacheService, CLUBS_CACHE } from '../cache/cache.service.js';
 import { cutPage, decodeCursor } from '../common/cursor.js';
-import { isValidCity } from '../common/validation.js';
+import { isValidCity, isValidName } from '../common/validation.js';
 import { StorageService } from '../storage/storage.service.js';
 
 const AVATAR_TYPES: Record<string, string> = {
@@ -86,6 +86,13 @@ export class MeService {
         await this.cache.invalidate(CLUBS_CACHE);
 
         return this.findMe(userId)
+    }
+
+    async updateName(userId: string, name: string): Promise<void> {
+        if (!isValidName(name)) throw new BadRequestException('The name must have 2 to 50 characters');
+
+        await this.prisma.$executeRaw`UPDATE "User" SET name = ${name} WHERE id = ${userId}`;
+        await this.cache.invalidate(CLUBS_CACHE); // the list shows the name of the organizer
     }
 
     async updateCity(userId: string, city: string): Promise<void> {

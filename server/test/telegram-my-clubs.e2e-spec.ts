@@ -1,6 +1,8 @@
 import { HttpStatus, INestApplication } from '@nestjs/common';
+import { QueryBus } from '@nestjs/cqrs';
 import { Redis } from 'ioredis';
 import { CacheService } from '../src/cache/cache.service.js';
+import { FindClubsQuery } from '../src/clubs/queries/find-clubs.query.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { TelegramUsers } from '../src/telegram/telegram.users.js';
 import { texts } from '../src/telegram/texts.js';
@@ -110,7 +112,7 @@ describe('Telegram my clubs and profile (e2e)', () => {
       await say(texts.myClubs);
       await press(data('Zebra'));
       expect(shown()).toContain('No free seats');
-      expect(labels()).toEqual([texts.leave, texts.toMyClubs]);
+      expect(labels()).toEqual([texts.leave, texts.share, texts.toMyClubs]);
 
       await press(data(texts.leave));
       expect(shown()).toBe(texts.confirmLeave('Zebra'));
@@ -189,6 +191,36 @@ describe('Telegram my clubs and profile (e2e)', () => {
       expect((await me()).city).toBe('Almaty');
       await say('Astana');
       expect((await me()).city).toBe('Almaty');
+    });
+
+    it('changes the name, also in the club list that others see', async () => {
+      await addClub('Zebra', 'host');
+      const listed = async () => (await app.get(QueryBus).execute(new FindClubsQuery({}, userId))).items[0].organizer.name;
+      expect(await listed()).toBe('Dana');
+      await say(texts.profile);
+      await press(data(texts.editName));
+      expect(shown()).toBe(texts.askNewName);
+
+      for (const wrong of ['A', 'x'.repeat(51), '   ']) {
+        await say(wrong);
+        expect(shown()).toBe(texts.badName);
+      }
+      await say(' Dana <b>K</b> ');
+
+      expect(shown()).toMatch(/^Dana <b>K<\/b>\nCity/);
+      expect((await me()).name).toBe('Dana <b>K</b>');
+      expect(await listed()).toBe('Dana <b>K</b>');
+      await say('Mira');
+      expect((await me()).name).toBe('Dana <b>K</b>');
+    });
+
+    it('opens the menu instead of taking its button as a name', async () => {
+      for (const button of [texts.find, texts.host, texts.myClubs, texts.profile]) {
+        await press('me:name');
+        await say(button);
+      }
+
+      expect((await me()).name).toBe('Dana');
     });
 
     it('changes the interests, starting from the current ones', async () => {

@@ -5,10 +5,11 @@ import { LeaveClubCommand } from '../applications/commands/leave-club.command.js
 import type { ClubListItem } from '../clubs/clubs.model.js';
 import { MeService } from '../me/me.service.js';
 import { Apply } from './apply.js';
-import { answerPress, changeMessage, type BotContext } from './context.js';
+import { answerPress, botNameOf, changeMessage, type BotContext } from './context.js';
 import { findClub } from './find-club.js';
 import { cut, formatClub, formatDate } from './format-club.js';
 import { HostedClub } from './hosted-club.js';
+import { shareButton } from './share.js';
 import { TelegramUsers } from './telegram.users.js';
 import { texts } from './texts.js';
 
@@ -48,7 +49,7 @@ export class MyClubs {
 
             if (!user) return answerPress(ctx, texts.startFirst);
 
-            const { text, buttons } = await this.view(action, value, user.id);
+            const { text, buttons } = await this.view(action, value, user.id, botNameOf(ctx));
 
             await changeMessage(ctx, text, { reply_markup: buttons, link_preview_options: { is_disabled: true } });
             await answerPress(ctx);
@@ -57,14 +58,20 @@ export class MyClubs {
         return composer;
     }
 
-    private async view(action: string, value: string, userId: string) {
+    async openById(clubId: string, userId: string, botName: string) {
+        const club = await findClub(this.queries, clubId, userId);
+
+        return club ? this.open(club, userId, botName) : { text: texts.clubDeleted, buttons: toList() };
+    }
+
+    private async view(action: string, value: string, userId: string, botName: string) {
         if (action === 'page') return this.list(userId, Number(value) || 0);
         if (action === 'left') return this.leave(value, userId);
+        if (action === 'open') return this.openById(value, userId, botName);
 
         const club = await findClub(this.queries, value, userId);
 
         if (!club) return { text: texts.clubDeleted, buttons: toList() };
-        if (action === 'open') return this.open(club, userId);
         if (club.myStatus !== 'approved') return { text: texts.notMember, buttons: toList() };
 
         const buttons = new InlineKeyboard().text(texts.leaveYes, `mine:left:${club.id}`).text(texts.cancel, `mine:open:${club.id}`);
@@ -91,8 +98,8 @@ export class MyClubs {
         return { text: [texts.myClubs, ...lines].join('\n\n'), buttons };
     }
 
-    private async open(club: ClubListItem, userId: string) {
-        if (club.myStatus === 'host') return this.hosted.show(club, userId);
+    private async open(club: ClubListItem, userId: string, botName: string) {
+        if (club.myStatus === 'host') return this.hosted.show(club, userId, botName);
 
         const buttons = new InlineKeyboard();
 
@@ -102,6 +109,8 @@ export class MyClubs {
 
             if (button) buttons.add(button).row();
         }
+
+        if (club.startsAt > new Date()) buttons.add(shareButton(botName, club)).row();
 
         return { text: formatClub(club), buttons: buttons.append(toList()) };
     }

@@ -5,7 +5,7 @@ import { AlreadyHostingException, ClubInPastException } from '../clubs/clubs.err
 import { CreateClubCommand } from '../clubs/commands/create-club.command.js';
 import { MeService } from '../me/me.service.js';
 import { isFull, nextQuestion, readAnswer, stepOf, type ClubDraft, type FullDraft } from './club-draft.js';
-import { answerPress, changeMessage, cleanText, type BotContext } from './context.js';
+import { answerPress, botNameOf, changeMessage, cleanText, type BotContext } from './context.js';
 import { findClub } from './find-club.js';
 import { formatClub } from './format-club.js';
 import { HostedClub } from './hosted-club.js';
@@ -154,7 +154,7 @@ export class Host {
 
         if (!club) return false;
 
-        const { text, buttons } = await this.hosted.show(club, userId);
+        const { text, buttons } = await this.hosted.show(club, userId, botNameOf(ctx));
 
         await this.show(ctx, `${title}\n\n${text}`, buttons);
 

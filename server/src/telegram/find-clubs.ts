@@ -7,8 +7,9 @@ import type { ClubFiltersDto } from '../clubs/dto/club-filters.dto.js';
 import { FindClubQuery } from '../clubs/queries/find-club.query.js';
 import { FindClubsQuery } from '../clubs/queries/find-clubs.query.js';
 import { Apply } from './apply.js';
-import { answerPress, changeMessage, type BotContext } from './context.js';
+import { answerPress, botNameOf, changeMessage, type BotContext } from './context.js';
 import { formatClub } from './format-club.js';
+import { shareButton } from './share.js';
 import { TelegramUsers } from './telegram.users.js';
 import { texts } from './texts.js';
 
@@ -111,10 +112,10 @@ export class FindClubs {
 
     private async show(ctx: BotContext, { clubIds, nextCursor }: Search, position: number, userId: string) {
         const id = clubIds[position];
-        const { text, button } = await this.describe(id, userId);
+        const { text, row } = await this.describe(id, userId, botNameOf(ctx));
         const buttons = new InlineKeyboard();
 
-        if (button) buttons.add(button).row();
+        if (row) buttons.add(...row).row();
         if (position > 0) buttons.text(texts.back, `club:back:${id}`);
         if (position < clubIds.length - 1 || nextCursor) buttons.text(texts.next, `club:next:${id}`);
 
@@ -124,13 +125,15 @@ export class FindClubs {
     }
 
     // Read again, not from the search: the club may have changed since then.
-    private async describe(id: string, userId: string): Promise<{ text: string; button?: InlineKeyboardButton }> {
+    private async describe(id: string, userId: string, botName: string): Promise<{ text: string; row?: InlineKeyboardButton[] }> {
         try {
             const club = await this.queries.execute(new FindClubQuery(id, userId));
 
             if (club.startsAt <= new Date()) return { text: texts.clubStarted };
 
-            return { text: formatClub(club), button: await this.apply.buttonFor(club, userId) };
+            const button = await this.apply.buttonFor(club, userId);
+
+            return { text: formatClub(club), row: [...(button ? [button] : []), shareButton(botName, club)] };
         } catch (error) {
             if (error instanceof NotFoundException) return { text: texts.clubDeleted };
 

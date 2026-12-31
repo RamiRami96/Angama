@@ -71,7 +71,7 @@ describe('Telegram manage a hosted club (e2e)', () => {
   it('offers to manage the club from My clubs and from Host a club', async () => {
     await addRequests(2);
     await addRequests(1, 'approved');
-    const buttons = [texts.waiting(2), texts.closeClub, texts.toMyClubs];
+    const buttons = [texts.waiting(2), texts.share, texts.closeClub, texts.toMyClubs];
 
     await say(texts.myClubs);
     await press(data('Zebra'));

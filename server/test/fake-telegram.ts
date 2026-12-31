@@ -7,7 +7,7 @@ import request from 'supertest';
 export const TOKEN = '123:very-secret-token';
 export const SECRET = 'e2e-webhook-secret';
 
-type Button = { text: string; callback_data: string };
+type Button = { text: string; callback_data: string; url?: string };
 type Body = { chat_id?: number; text?: string; reply_markup?: { inline_keyboard?: Button[][] } };
 type Answer = { status?: number; body?: object; delayMs?: number };
 

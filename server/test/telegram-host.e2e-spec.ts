@@ -100,7 +100,7 @@ describe('Telegram host a club (e2e)', () => {
 
     await press(data(texts.publish));
     expect(shown()).toContain(texts.published);
-    expect(labels()).toEqual([texts.waiting(0), texts.closeClub, texts.toMyClubs]);
+    expect(labels()).toEqual([texts.waiting(0), texts.share, texts.closeClub, texts.toMyClubs]);
     expect(await clubs()).toEqual([expect.objectContaining({ hostId: userId, title: 'Zebra', type: 'game', durationMin: 90, language: 'Russian', place: 'Online', seatsTotal: 10 })]);
     expect(await redis.exists('telegram:session:42')).toBe(0);
 

@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { length } from 'class-validator';
+import { isValidName } from '../common/validation.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 export type TelegramUser = { id: string; name: string };
@@ -7,9 +7,6 @@ export type TelegramUser = { id: string; name: string };
 export type Interest = { id: number; name: string };
 
 type NewTelegramUser = { telegramId: number; chatId: number; name: string; interestIds: number[] };
-
-// The same rule as in RegisterDto
-export const isValidName = (name: string) => length(name, 2, 50);
 
 @Injectable()
 export class TelegramUsers {

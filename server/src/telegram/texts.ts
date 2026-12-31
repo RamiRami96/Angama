@@ -13,7 +13,7 @@ export const texts = {
     welcome: (name: string) => `Nice to meet you, ${name}! Your account is ready.\n\nPress Find a club to see what is coming up.`,
     welcomeBack: (name: string) => `Welcome back, ${name}!\n\nPress Find a club to see what is coming up.`,
     startFirst: 'Press /start first.',
-    help: 'Find a club - see upcoming clubs\nHost a club - create your own club\nMy clubs - your clubs and requests\nProfile - your city and interests\n/start - begin\n/cancel - stop the current question\n/help - show this list',
+    help: 'Find a club - see upcoming clubs\nHost a club - create your own club\nMy clubs - your clubs and requests\nProfile - your name, city and interests\n/start - begin\n/cancel - stop the current question\n/help - show this list',
 
     find: 'Find a club',
     chooseFilter: 'Which clubs do you want to see?',
@@ -22,6 +22,7 @@ export const texts = {
     next: 'Next →',
     noClubs: 'No clubs match this filter.',
     lastClub: 'That was the last club',
+    share: 'Share',
     clubDeleted: 'The organizer deleted this club.',
     clubStarted: 'This club has already started.',
     clubType: { speaking: 'Speaking club', game: 'Game' },
@@ -101,6 +102,8 @@ export const texts = {
 
     profile: 'Profile',
     profileText: (name: string, city: string, interests: string[]) => `${name}\nCity: ${city || 'not set'}\nInterests: ${interests.join(', ') || 'none'}`,
+    editName: 'Edit name',
+    askNewName: 'What is your name? Use 2 to 50 characters.',
     editCity: 'Edit city',
     askCity: 'Which city do you live in? Use 2 to 50 characters.',
     badCity: 'The city must have 2 to 50 characters. Please send it again.',

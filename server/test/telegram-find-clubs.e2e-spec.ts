@@ -98,7 +98,7 @@ describe('Telegram find clubs (e2e)', () => {
 
     expect(title()).toBe('Zebra');
     expect(shown()).toContain('Organizer: Host of Zebra');
-    expect(labels()).toEqual([texts.apply, texts.changeFilter]);
+    expect(labels()).toEqual([texts.apply, texts.share, texts.changeFilter]);
     expect(telegram.sent).toHaveLength(1);
 
     await press(data(texts.changeFilter));
@@ -135,15 +135,15 @@ describe('Telegram find clubs (e2e)', () => {
     for (const [i, name] of names.entries()) await addClub(name, { startsAt: new Date(Date.now() + DAY + i * HOUR) });
 
     await find('All upcoming');
-    expect(labels()).toEqual([texts.apply, texts.next, texts.changeFilter]);
+    expect(labels()).toEqual([texts.apply, texts.share, texts.next, texts.changeFilter]);
     expect(await allTitles()).toEqual(names);
-    expect(labels()).toEqual([texts.apply, texts.back, texts.changeFilter]);
+    expect(labels()).toEqual([texts.apply, texts.share, texts.back, texts.changeFilter]);
 
     await press(data(texts.back), second);
     expect(title()).toBe('Club 22');
     expect(telegram.sent).toHaveLength(1);
     expect(telegram.calls.flatMap(({ body }) => body.reply_markup?.inline_keyboard?.flat() ?? [])
-      .every((button) => Buffer.byteLength(button.callback_data) <= 64)).toBe(true);
+      .every((button) => Buffer.byteLength(button.callback_data ?? '') <= 64)).toBe(true);
   });
 
   it('shows the same club when Next is pressed twice', async () => {

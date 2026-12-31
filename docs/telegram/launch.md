@@ -14,8 +14,6 @@ The bot will replace the app. This page compares them and lists what to check be
 
 | Feature of the app | How much it matters | Suggestion |
 | --- | --- | --- |
-| Change your name | High: the name comes from Telegram at the start, and organizers decide by it | Add before MR 12 |
-| Share a club | High: it is how clubs find people | Add before MR 12, as a link that opens the club in the bot |
 | Text search | Medium: grows with the number of clubs | Later |
 | Several filters at once, such as online and English | Medium, the bot uses one at a time | Later |
 | Interests of a club | Low: they do not change the search | Leave out |
@@ -39,7 +37,8 @@ The bot will replace the app. This page compares them and lists what to check be
 | Create a club | One form | 8 steps |
 | Approve and decline requests | Yes | In the message, or My clubs |
 | Close your club | Yes | My clubs |
-| Change city and interests | Yes | Profile |
+| Change name, city and interests | Yes | Profile |
+| Share a club | Text only | Text with a link that opens the club in the bot |
 | Delete your account | With the password | With a confirmation |
 | News about requests | Push | Message |
 
@@ -68,6 +67,10 @@ You need a bot from [@BotFather](https://t.me/BotFather) and two Telegram accoun
 - [ ] Guest: withdraw. Host: press Approve. The bot says that the request no longer exists.
 - [ ] Guest: apply again. Host: My clubs, the club, Waiting requests, approve. Guest gets a message.
 
+**Share**
+- [ ] Host: press Share on the club and send it to Guest. The text is right. Guest opens the link and sees the club.
+- [ ] Open the link with an account that has never used the bot, if you have a third one. After the sign-up, the club appears.
+
 **Afterwards**
 - [ ] Both: the reminder arrives 2 hours before the start.
 - [ ] Guest: leave the club. Its free seat is back.
@@ -75,7 +78,7 @@ You need a bot from [@BotFather](https://t.me/BotFather) and two Telegram accoun
 - [ ] Host: close the club. Host a club starts at step 1.
 
 **Profile and limits**
-- [ ] Guest: change the city and the interests.
+- [ ] Guest: change the name, the city and the interests.
 - [ ] Guest: press an old button far up in the chat. It answers and does not keep loading.
 - [ ] Guest: block the bot. Host does something that would send Guest a message. Nothing breaks. Guest unblocks it and sends `/start`.
 - [ ] Guest: delete the account. `/start` begins again.
