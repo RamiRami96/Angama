@@ -6,11 +6,13 @@ import { Apply } from './apply.js';
 import { answerPress, type BotContext, type Conversation } from './context.js';
 import { FindClubs } from './find-clubs.js';
 import { menu } from './menu.js';
+import { MyClubs } from './my-clubs.js';
+import { Profile } from './profile.js';
 import { Review } from './review.js';
 import { SignUp } from './sign-up.js';
 import { texts } from './texts.js';
 
-const FORBIDDEN = 403; // the user blocked the bot or deleted the account
+const FORBIDDEN = 403; 
 const CONVERSATION_SECONDS = 60 * 60;
 
 @Injectable()
@@ -22,6 +24,8 @@ export class TelegramBot {
         private readonly cache: CacheService,
         private readonly signUp: SignUp,
         private readonly findClubs: FindClubs,
+        private readonly myClubs: MyClubs,
+        private readonly profile: Profile,
         private readonly apply: Apply,
         private readonly review: Review,
     ) {}
@@ -68,7 +72,10 @@ export class TelegramBot {
         });
 
         chat.use(this.signUp.handlers());
-        chat.use(this.findClubs.handlers()); // before apply: its menu button is not a message to an organizer
+        // The menu buttons come before apply: they are not a message to an organizer.
+        chat.use(this.findClubs.handlers());
+        chat.use(this.myClubs.handlers());
+        chat.use(this.profile.handlers());
         chat.use(this.apply.handlers());
         chat.use(this.review.handlers());
 

@@ -1,18 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { Composer, InlineKeyboard } from 'grammy';
+import { Composer } from 'grammy';
 import { answerPress, changeMessage, cleanText, type BotContext } from './context.js';
+import { interestButtons } from './keyboards/interest-buttons.js';
 import { menu } from './menu.js';
-import { isValidName, TelegramUsers, type Interest } from './telegram.users.js';
+import { isValidName, TelegramUsers } from './telegram.users.js';
 import { texts } from './texts.js';
-
-// A button says what to do, not "switch": the same press can come twice.
-function interestButtons(interests: Interest[], chosen: number[]) {
-    const buttons = interests.map(({ id, name }) => chosen.includes(id)
-        ? InlineKeyboard.text(`✅ ${name}`, `interest:off:${id}`)
-        : InlineKeyboard.text(name, `interest:on:${id}`));
-
-    return InlineKeyboard.from([buttons]).toFlowed(2).row().text(texts.done, 'interest:done');
-}
 
 // Creates the account: a name, if the one from Telegram does not fit, and interests.
 @Injectable()
@@ -45,12 +37,12 @@ export class SignUp {
             const interests = await this.users.interests();
             const id = Number(ctx.match[2]);
 
-            if (session?.step !== 'interests' || !interests.some((interest) => interest.id === id)) return next();
+            if ((session?.step !== 'interests' && session?.step !== 'edit interests') || !interests.some((interest) => interest.id === id)) return next();
 
             const others = session.interestIds.filter((one) => one !== id);
             session.interestIds = ctx.match[1] === 'on' ? [...others, id] : others;
 
-            await changeMessage(ctx, texts.askInterests, { reply_markup: interestButtons(interests, session.interestIds) });
+            await changeMessage(ctx, session.step === 'interests' ? texts.askInterests : texts.editInterests, { reply_markup: interestButtons(interests, session.interestIds) });
             await answerPress(ctx);
         });
 

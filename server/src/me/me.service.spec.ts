@@ -1,6 +1,8 @@
 import { encodeCursor } from '../common/cursor.js';
 import { BadRequestException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import type { CommandBus } from '@nestjs/cqrs';
 import bcrypt from 'bcrypt';
+import { DeleteClubCommand } from '../clubs/commands/delete-club.command.js';
 import { MeService } from './me.service.js';
 import type { CacheService } from '../cache/cache.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -12,6 +14,7 @@ describe('MeService', () => {
   const cache = { remember: vi.fn(), invalidate: vi.fn(), markChanged: vi.fn() };
   const reads = { read: vi.fn() };
   const storage = { upload: vi.fn(), remove: vi.fn() };
+  const commands = { execute: vi.fn() };
   let service: MeService;
 
   const valuesOf = (call: number) => prisma.$queryRaw.mock.calls[call].slice(1);
@@ -26,6 +29,7 @@ describe('MeService', () => {
       cache as unknown as CacheService,
       storage as unknown as StorageService,
       reads as unknown as ReadService,
+      commands as unknown as CommandBus,
     );
   });
 
@@ -150,24 +154,33 @@ describe('MeService', () => {
     const hash = bcrypt.hashSync('password123', 4);
 
     it('deletes the user, refreshes the club list and deletes the photo', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([{ passwordHash: hash }]).mockResolvedValueOnce([{ avatarUrl: 'https://files.test/avatars/me.png' }]);
+      prisma.$queryRaw.mockResolvedValueOnce([{ passwordHash: hash }]).mockResolvedValueOnce([]).mockResolvedValueOnce([{ avatarUrl: 'https://files.test/avatars/me.png' }]);
       storage.remove.mockResolvedValue(undefined);
 
       await service.remove('u1', 'password123');
 
-      expect(valuesOf(1)).toEqual(['u1']);
+      expect(valuesOf(2)).toEqual(['u1']);
       expect(cache.invalidate).toHaveBeenCalled();
       expect(storage.remove).toHaveBeenCalledWith('https://files.test/avatars/me.png');
     });
 
     it('skips the storage when there is no photo, and still succeeds when it cannot be deleted', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([{ passwordHash: hash }]).mockResolvedValueOnce([{ avatarUrl: null }]);
+      prisma.$queryRaw.mockResolvedValueOnce([{ passwordHash: hash }]).mockResolvedValueOnce([]).mockResolvedValueOnce([{ avatarUrl: null }]);
       await service.remove('u1', 'password123');
       expect(storage.remove).not.toHaveBeenCalled();
 
-      prisma.$queryRaw.mockReset().mockResolvedValueOnce([{ passwordHash: hash }]).mockResolvedValueOnce([{ avatarUrl: 'https://files.test/avatars/me.png' }]);
+      prisma.$queryRaw.mockReset().mockResolvedValueOnce([{ passwordHash: hash }]).mockResolvedValueOnce([]).mockResolvedValueOnce([{ avatarUrl: 'https://files.test/avatars/me.png' }]);
       storage.remove.mockRejectedValueOnce(new Error('S3 is down'));
       await expect(service.remove('u1', 'password123')).resolves.toBeUndefined();
+    });
+
+    it('deletes the hosted club with its own command, so the members are told', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ passwordHash: hash }]).mockResolvedValueOnce([{ id: 'c1' }]).mockResolvedValueOnce([{ avatarUrl: null }]);
+      commands.execute.mockResolvedValueOnce({ id: 'c1' });
+
+      await service.remove('u1', 'password123');
+
+      expect(commands.execute).toHaveBeenCalledWith(new DeleteClubCommand('c1', 'u1'));
     });
 
     it('throws 403 and deletes nothing for a wrong password', async () => {

@@ -4,6 +4,8 @@ import { GrammyError, type Context, type SessionFlavor } from 'grammy';
 export type Conversation =
     | { step: 'name' }
     | { step: 'interests'; name: string; interestIds: number[] }
+    | { step: 'city' }
+    | { step: 'edit interests'; interestIds: number[] }
     | { step: 'message'; clubId: string; title: string }
     | { step: 'confirm'; clubId: string; title: string; message: string };
 

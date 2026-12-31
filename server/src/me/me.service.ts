@@ -1,14 +1,17 @@
-import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { CommandBus } from '@nestjs/cqrs';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ReadService } from '../prisma/read.service.js';
 import { ApplicationRow, AvatarFile, MeRow, NotificationRow } from './me.model.js';
 import { UpdateMeDto } from './dto/update-me.dto.js';
+import { DeleteClubCommand } from '../clubs/commands/delete-club.command.js';
 import { ClubRow } from '../clubs/clubs.model.js';
 import bcrypt from 'bcrypt';
 import { randomUUID } from 'crypto';
 import { retryOnConflict } from '../prisma/retry.js';
 import { CacheService, CLUBS_CACHE } from '../cache/cache.service.js';
 import { cutPage, decodeCursor } from '../common/cursor.js';
+import { isValidCity } from '../common/validation.js';
 import { StorageService } from '../storage/storage.service.js';
 
 const AVATAR_TYPES: Record<string, string> = {
@@ -24,6 +27,7 @@ export class MeService {
         private readonly cache: CacheService,
         private readonly storage: StorageService,
         private readonly reads: ReadService,
+        private readonly commands: CommandBus,
     ) {}
 
     async findMe(userId: string): Promise<MeRow> {
@@ -84,6 +88,27 @@ export class MeService {
         return this.findMe(userId)
     }
 
+    async updateCity(userId: string, city: string): Promise<void> {
+        if (!isValidCity(city)) throw new BadRequestException('The city must have 2 to 50 characters');
+
+        await this.prisma.$executeRaw`UPDATE "User" SET city = ${city} WHERE id = ${userId}`;
+    }
+
+    async updateInterests(userId: string, interestIds: number[]): Promise<void> {
+        await this.prisma.$transaction(async (tx) => {
+            const chosen = await tx.$queryRaw<{ id: number }[]>`SELECT id FROM "Interest" WHERE id = ANY(${interestIds})`;
+
+            if (!chosen.length) throw new BadRequestException('Choose at least one interest');
+
+            await tx.$executeRaw`DELETE FROM "_InterestToUser" WHERE "B" = ${userId} AND "A" <> ALL(${interestIds})`;
+            await tx.$executeRaw`
+                INSERT INTO "_InterestToUser" ("A", "B")
+                SELECT id, ${userId} FROM "Interest" WHERE id = ANY(${interestIds})
+                ON CONFLICT DO NOTHING
+            `;
+        });
+    }
+
     async remove(userId: string, password: string): Promise<void> {
         const users = await this.prisma.$queryRaw<{ passwordHash: string | null }[]>`SELECT "passwordHash" FROM "User" WHERE id = ${userId}`;
 
@@ -94,6 +119,20 @@ export class MeService {
         const passwordMatches = await bcrypt.compare(password, users[0].passwordHash);
 
         if (!passwordMatches) throw new ForbiddenException('Wrong password');
+
+        await this.delete(userId);
+    }
+
+    // Without a password: only for a user whose identity is already sure, like in a Telegram update.
+    async delete(userId: string): Promise<void> {
+        const clubs = await this.prisma.$queryRaw<{ id: string }[]>`SELECT id FROM "Club" WHERE "hostId" = ${userId}`;
+
+        // Not left to ON DELETE CASCADE: this command also tells the members.
+        for (const { id } of clubs) {
+            await this.commands.execute(new DeleteClubCommand(id, userId)).catch((error: unknown) => {
+                if (!(error instanceof NotFoundException)) throw error;
+            });
+        }
 
         const deleted = await retryOnConflict(() => this.prisma.$queryRaw<{ avatarUrl: string | null }[]>`
             DELETE FROM "User" WHERE id = ${userId} RETURNING "avatarUrl"
