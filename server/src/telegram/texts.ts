@@ -45,6 +45,11 @@ export const texts = {
         declined: 'The organizer declined your request.',
     },
 
+    approve: 'Approve',
+    decline: 'Decline',
+    decision: { approved: '✅ Approved', declined: '❌ Declined' },
+    requestGone: 'This request no longer exists.',
+
     // Sent by the worker
     messages: {
         request_received: (title: string) => `New request to join "${title}".`,

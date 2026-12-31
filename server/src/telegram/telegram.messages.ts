@@ -1,14 +1,16 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Api, GrammyError } from 'grammy';
+import { Api, GrammyError, type InlineKeyboard } from 'grammy';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Db, OutboxService } from '../outbox/outbox.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { RequestDetailsService } from '../applications/request-details.js';
 import { cut } from './format-club.js';
+import { formatRequest } from './format-request.js';
 import { texts } from './texts.js';
 
 export const TELEGRAM_QUEUE = 'telegram';
 
-export type TelegramMessage = { userId: string; type: keyof typeof texts.messages; clubTitle: string };
+export type TelegramMessage = { userId: string; type: keyof typeof texts.messages; clubTitle: string; requestId?: string };
 
 const GAP_MS = 40; // 25 messages a second. Telegram allows about 30
 const MAX_WAIT_SECONDS = 10 * 60; // RabbitMQ gives a job to somebody else after 30 minutes without an answer
@@ -26,6 +28,7 @@ export class TelegramMessages {
     constructor(
         private readonly prisma: PrismaService,
         private readonly outbox: OutboxService,
+        private readonly requests: RequestDetailsService,
     ) {}
 
     async queue(message: TelegramMessage, db: Db) {
@@ -40,7 +43,8 @@ export class TelegramMessages {
     }
 
     // Throws only when another try can help.
-    async deliver({ userId, type, clubTitle }: TelegramMessage) {
+    async deliver(message: TelegramMessage) {
+        const { userId } = message;
         const rows = await this.prisma.$queryRaw<{ chatId: bigint }[]>`
             SELECT "telegramChatId" AS "chatId" FROM "User"
             WHERE id = ${userId} AND "telegramChatId" IS NOT NULL AND "telegramBlockedAt" IS NULL
@@ -48,8 +52,12 @@ export class TelegramMessages {
 
         if (!rows[0]) return;
 
+        const content = await this.contentOf(message);
+
+        if (!content) return;
+
         try {
-            await this.send(Number(rows[0].chatId), texts.messages[type](cut(clubTitle, 100)));
+            await this.send(Number(rows[0].chatId), content.text, content.buttons);
         } catch (error) {
             const code = error instanceof GrammyError ? error.error_code : undefined;
 
@@ -64,14 +72,23 @@ export class TelegramMessages {
         }
     }
 
-    private async send(chatId: number, text: string) {
+    // Read when it is sent, not when it is queued, so the free seats are right. Nothing to say if the request is gone or decided.
+    private async contentOf({ userId, type, clubTitle, requestId }: TelegramMessage): Promise<{ text: string; buttons?: InlineKeyboard } | undefined> {
+        if (type !== 'request_received' || !requestId) return { text: texts.messages[type](cut(clubTitle, 100)) };
+
+        const request = await this.requests.find(requestId, userId);
+
+        return request?.status === 'pending' ? formatRequest(request) : undefined;
+    }
+
+    private async send(chatId: number, text: string, buttons?: InlineKeyboard) {
         this.api ??= new Api(process.env.TELEGRAM_BOT_TOKEN as string, { apiRoot: process.env.TELEGRAM_API_URL, timeoutSeconds: 10 });
 
         for (;;) {
             await this.waitForTurn();
 
             try {
-                await this.api.sendMessage(chatId, text, { link_preview_options: { is_disabled: true } });
+                await this.api.sendMessage(chatId, text, { reply_markup: buttons, link_preview_options: { is_disabled: true } });
                 return;
             } catch (error) {
                 const seconds = error instanceof GrammyError && error.error_code === 429 ? error.parameters.retry_after : undefined;

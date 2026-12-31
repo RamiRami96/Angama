@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { CacheService, CLUBS_CACHE } from '../../cache/cache.service.js';
 import type { Application } from '../../generated/prisma/client.js';
@@ -6,6 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { retryOnConflict } from '../../prisma/retry.js';
 import { PushService } from '../../push/push.service.js';
 import { TelegramMessages, type TelegramMessage } from '../../telegram/telegram.messages.js';
+import { AlreadyReviewedException, ClubFullException } from '../applications.errors.js';
 import { ReviewRequestCommand } from './review-request.command.js';
 
 @CommandHandler(ReviewRequestCommand)
@@ -31,7 +32,7 @@ export class ReviewRequestHandler implements ICommandHandler<ReviewRequestComman
 
             if (!request) throw new NotFoundException('Request not found');
             if (request.hostId !== userId) throw new ForbiddenException('Only the host can review requests');
-            if (request.status !== 'pending') throw new ConflictException('Request already reviewed');
+            if (request.status !== 'pending') throw new AlreadyReviewedException();
 
             if (status === 'approved') {
                 const [{ taken }] = await tx.$queryRaw<{ taken: number }[]>`
@@ -39,7 +40,7 @@ export class ReviewRequestHandler implements ICommandHandler<ReviewRequestComman
                     WHERE "clubId" = ${request.clubId} AND status = 'approved'
                 `
 
-                if (taken >= request.seatsTotal) throw new ConflictException('This club is full');
+                if (taken >= request.seatsTotal) throw new ClubFullException();
             }
 
             const rows = await tx.$queryRaw<Application[]>`

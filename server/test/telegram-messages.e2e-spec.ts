@@ -114,7 +114,7 @@ describe('Messages from the bot (e2e, needs RabbitMQ on localhost:5672)', () => 
     const sent = await prisma.outbox.findMany({ where: { queue: TELEGRAM_QUEUE } });
     expect(await prisma.processedMessage.count({ where: { id: { in: sent.map(({ id }) => id) } } })).toBe(count);
   }, 8_000);
-  const received = { chat_id: HOST, text: texts.messages.request_received('<b>Zebra</b>') };
+  const received = { chat_id: HOST, text: [texts.messages.request_received('<b>Zebra</b>'), '', 'Guest', 'Interests: English', 'Message: Hi', '', 'Free seats: 5 of 5'].join('\n') };
 
   it('tells the organizer about a request, and the applicant about the approval', async () => {
     const { id } = await applyNow();
@@ -126,6 +126,23 @@ describe('Messages from the bot (e2e, needs RabbitMQ on localhost:5672)', () => 
 
     expect(texted()[1]).toEqual({ chat_id: GUEST, text: texts.messages.request_approved('<b>Zebra</b>') });
     expect(telegram.sent.every((body) => !('parse_mode' in body))).toBe(true);
+  });
+
+  it('does not send a request that was withdrawn before the worker got to it', async () => {
+    await stopWorker(worker!);
+    const { id } = await applyNow();
+    await prisma.application.delete({ where: { id } });
+    worker = await startWorker();
+    await processed(1);
+
+    expect(telegram.sent).toEqual([]);
+  });
+
+  it('still sends a message without details that was queued by an older server', async () => {
+    await prisma.outbox.create({ data: { queue: TELEGRAM_QUEUE, payload: { userId: hostId, type: 'request_received', clubTitle: 'Old' } } });
+    await processed(1);
+
+    expect(texted()).toEqual([{ chat_id: HOST, text: texts.messages.request_received('Old') }]);
   });
 
   it('tells the applicant about a decline', async () => {

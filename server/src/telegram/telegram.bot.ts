@@ -6,6 +6,7 @@ import { Apply } from './apply.js';
 import { answerPress, type BotContext, type Conversation } from './context.js';
 import { FindClubs } from './find-clubs.js';
 import { menu } from './menu.js';
+import { Review } from './review.js';
 import { SignUp } from './sign-up.js';
 import { texts } from './texts.js';
 
@@ -22,6 +23,7 @@ export class TelegramBot {
         private readonly signUp: SignUp,
         private readonly findClubs: FindClubs,
         private readonly apply: Apply,
+        private readonly review: Review,
     ) {}
 
     async handle(update: Update): Promise<void> {
@@ -68,6 +70,7 @@ export class TelegramBot {
         chat.use(this.signUp.handlers());
         chat.use(this.findClubs.handlers()); // before apply: its menu button is not a message to an organizer
         chat.use(this.apply.handlers());
+        chat.use(this.review.handlers());
 
         // Must stay last: whatever nobody above has answered.
         chat.on('callback_query', (ctx) => answerPress(ctx, texts.oldButton));

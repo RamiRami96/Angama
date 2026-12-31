@@ -16,3 +16,7 @@ export class ClubFullException extends ConflictException {
 export class AlreadyAppliedException extends ConflictException {
     constructor() { super('You already applied'); }
 }
+
+export class AlreadyReviewedException extends ConflictException {
+    constructor() { super('Request already reviewed'); }
+}

@@ -65,7 +65,7 @@ export class ApplyToClubHandler implements ICommandHandler<ApplyToClubCommand> {
 
             const push = { userId: club.hostId, title: 'New request', body: club.title };
 
-            const telegram: TelegramMessage = { userId: club.hostId, type: 'request_received', clubTitle: club.title };
+            const telegram: TelegramMessage = { userId: club.hostId, type: 'request_received', clubTitle: club.title, requestId: row.id };
 
             await this.push.queue(push, tx);
             await this.messages.queue(telegram, tx);
