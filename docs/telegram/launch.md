@@ -1,0 +1,84 @@
+# Telegram bot: ready for the launch?
+
+The bot will replace the app. This page compares them and lists what to check before the app is removed (MR 12).
+
+## Still open
+
+- [ ] Decide about the [missing features](#missing-in-the-bot)
+- [ ] A public address with HTTPS for the live bot
+- [ ] Alerts reach a person
+- [ ] The [manual test](#manual-test) with the real Telegram
+- [ ] A database backup, and one test of restoring it
+
+## Missing in the bot
+
+| Feature of the app | How much it matters | Suggestion |
+| --- | --- | --- |
+| Change your name | High: the name comes from Telegram at the start, and organizers decide by it | Add before MR 12 |
+| Share a club | High: it is how clubs find people | Add before MR 12, as a link that opens the club in the bot |
+| Text search | Medium: grows with the number of clubs | Later |
+| Several filters at once, such as online and English | Medium, the bot uses one at a time | Later |
+| Interests of a club | Low: they do not change the search | Leave out |
+| Profile photo | Low: the bot shows no photos | Leave out |
+| Notification list with unread marks | Low: the chat itself is the list | Leave out |
+| Declined requests and finished clubs in your lists | Low: the bot sends a message about a decline | Leave out |
+
+**Accounts do not move.** Somebody who uses both the app and the bot has two accounts, and nothing connects them. This is fine only while there are no real users in the app.
+
+## The same in both
+
+| Feature | App | Bot |
+| --- | --- | --- |
+| Sign up | Name, email, password, interests | `/start`, interests. No password |
+| Browse clubs, one filter | Yes | Find a club |
+| Club details | Yes | Yes |
+| Apply with a message | Yes | Yes, up to 500 characters |
+| Withdraw a request | Yes | Yes |
+| Leave a club | Yes | My clubs |
+| Your clubs and requests | Yes | My clubs |
+| Create a club | One form | 8 steps |
+| Approve and decline requests | Yes | In the message, or My clubs |
+| Close your club | Yes | My clubs |
+| Change city and interests | Yes | Profile |
+| Delete your account | With the password | With a confirmation |
+| News about requests | Push | Message |
+
+## Only in the bot
+
+- Members and people who wait for an answer are told when a club is closed.
+- A reminder 2 hours before the start.
+- Every date names its time zone.
+
+## Manual test
+
+You need a bot from [@BotFather](https://t.me/BotFather) and two Telegram accounts, here **Host** and **Guest**. No public address is needed: start the server, the worker and `pnpm telegram poll` as in [local development](local-development.md). Set `RABBITMQ_URL`, so that messages go through the worker.
+
+**Start**
+- [ ] Both: `/start`, choose interests, Done. The menu with four buttons appears.
+- [ ] Guest: `/start` again. The bot knows you and asks nothing.
+
+**Host a club**
+- [ ] Host: Host a club. Try `31 Feb 2030` as the date and `31` as seats: both are asked again.
+- [ ] Host: finish with a start in about 2 hours and 10 minutes. The summary is right, the time too. Publish.
+- [ ] Host: Host a club again. The bot shows the club and starts no new one.
+
+**Apply**
+- [ ] Guest: Find a club, try two filters, Next and Back. Open the club and apply with a message that has an emoji and `<b>bold</b>`.
+- [ ] Host: the message arrives with exactly this text.
+- [ ] Guest: withdraw. Host: press Approve. The bot says that the request no longer exists.
+- [ ] Guest: apply again. Host: My clubs, the club, Waiting requests, approve. Guest gets a message.
+
+**Afterwards**
+- [ ] Both: the reminder arrives 2 hours before the start.
+- [ ] Guest: leave the club. Its free seat is back.
+- [ ] Guest: apply, Host: decline. Guest gets a message.
+- [ ] Host: close the club. Host a club starts at step 1.
+
+**Profile and limits**
+- [ ] Guest: change the city and the interests.
+- [ ] Guest: press an old button far up in the chat. It answers and does not keep loading.
+- [ ] Guest: block the bot. Host does something that would send Guest a message. Nothing breaks. Guest unblocks it and sends `/start`.
+- [ ] Guest: delete the account. `/start` begins again.
+
+**On and off**, see the [runbook](runbook.md)
+- [ ] Turn the bot off, send `/start`, turn it on. The answer comes late, and once.

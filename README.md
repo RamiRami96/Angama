@@ -37,7 +37,7 @@ Or start everything in Docker (needs `JWT_SECRET` in `server/.env`): `docker com
 | `TRUST_PROXY` | Number of proxies in front of the server. Without it, all users behind a proxy share one rate limit |
 | `CORS_ORIGINS` | Web origins that may call the API, separated by commas |
 | `SENTRY_DSN` | Send server errors to Sentry |
-| `TELEGRAM_BOT_ENABLED` | `true` turns the Telegram bot on. Off by default. See [local development](docs/telegram/local-development.md) |
+| `TELEGRAM_BOT_ENABLED` | `true` turns the Telegram bot on. Off by default. See [local development](docs/telegram/local-development.md) and the [runbook](docs/telegram/runbook.md) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` | Required when the bot is on |
 | `TELEGRAM_TIME_ZONE` | The bot shows all dates in this zone. Default `Asia/Almaty` |
 | `METRICS_PORT` | The worker serves its own `/metrics` on this port. Off by default |
