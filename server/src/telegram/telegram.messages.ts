@@ -1,16 +1,18 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Api, GrammyError, type InlineKeyboard } from 'grammy';
+import { Api, GrammyError, InlineKeyboard } from 'grammy';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Db, OutboxService } from '../outbox/outbox.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RequestDetailsService } from '../applications/request-details.js';
-import { cut } from './format-club.js';
+import { cut, formatDate } from './format-club.js';
 import { formatRequest } from './format-request.js';
 import { texts } from './texts.js';
 
 export const TELEGRAM_QUEUE = 'telegram';
 
-export type TelegramMessage = { userId: string; type: keyof typeof texts.messages; clubTitle: string; requestId?: string };
+type Reminder = { userId: string; type: 'reminder'; clubId: string; startsAt: string };
+
+export type TelegramMessage = Reminder | { userId: string; type: keyof typeof texts.messages; clubTitle: string; requestId?: string };
 
 const GAP_MS = 40; // 25 messages a second. Telegram allows about 30
 const MAX_WAIT_SECONDS = 10 * 60; // RabbitMQ gives a job to somebody else after 30 minutes without an answer
@@ -73,12 +75,33 @@ export class TelegramMessages {
     }
 
     // Read when it is sent, not when it is queued, so the free seats are right. Nothing to say if the request is gone or decided.
-    private async contentOf({ userId, type, clubTitle, requestId }: TelegramMessage): Promise<{ text: string; buttons?: InlineKeyboard } | undefined> {
+    private async contentOf(message: TelegramMessage): Promise<{ text: string; buttons?: InlineKeyboard } | undefined> {
+        if (message.type === 'reminder') return this.reminder(message);
+
+        const { userId, type, clubTitle, requestId } = message;
+
         if (type !== 'request_received' || !requestId) return { text: texts.messages[type](cut(clubTitle, 100)) };
 
         const request = await this.requests.find(requestId, userId);
 
         return request?.status === 'pending' ? formatRequest(request) : undefined;
+    }
+
+    // Nothing to say if the club was closed or moved, has started, or the user has left it.
+    private async reminder({ userId, clubId, startsAt }: Reminder) {
+        const [club] = await this.prisma.$queryRaw<{ title: string; startsAt: Date; place: string }[]>`
+            SELECT title, "startsAt", place FROM "Club" c
+            WHERE id = ${clubId} AND "startsAt" = ${startsAt}::timestamp AND "startsAt" > (NOW() AT TIME ZONE 'UTC')
+                AND ("hostId" = ${userId} OR EXISTS (
+                    SELECT 1 FROM "Application" a
+                    WHERE a."clubId" = c.id AND a."userId" = ${userId} AND a.status = 'approved'
+                ))
+        `
+
+        return club && {
+            text: `${texts.reminder(cut(club.title, 100))}\n${formatDate(club.startsAt)}\nPlace: ${cut(club.place, 100)}`,
+            buttons: new InlineKeyboard().text(texts.openClub, `mine:open:${clubId}`),
+        };
     }
 
     private async send(chatId: number, text: string, buttons?: InlineKeyboard) {

@@ -118,6 +118,8 @@ export const texts = {
     requestGone: 'This request no longer exists.',
 
     // Sent by the worker
+    reminder: (title: string) => `"${title}" starts soon.`,
+    openClub: 'Open club',
     messages: {
         request_received: (title: string) => `New request to join "${title}".`,
         request_approved: (title: string) => `You are going to "${title}"!`,

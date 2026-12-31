@@ -9,6 +9,8 @@ import { DeleteClubCommand } from '../src/clubs/commands/delete-club.command.js'
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { QueueService } from '../src/queue/queue.service.js';
 import { TELEGRAM_QUEUE, TelegramMessages } from '../src/telegram/telegram.messages.js';
+import { formatDate } from '../src/telegram/format-club.js';
+import { Reminders } from '../src/telegram/reminders.js';
 import { TelegramUsers } from '../src/telegram/telegram.users.js';
 import { texts } from '../src/telegram/texts.js';
 import { WorkerModule } from '../src/worker.module.js';
@@ -179,6 +181,117 @@ describe('Messages from the bot (e2e, needs RabbitMQ on localhost:5672)', () => 
       await commands.execute(new DeleteClubCommand(clubId, hostId));
 
       expect(await prisma.outbox.count()).toBe(0);
+    });
+  });
+
+  describe('reminders', () => {
+    const MINUTE = 60 * 1000;
+    const inMinutes = (minutes: number) => new Date(Date.now() + minutes * MINUTE);
+    const remind = () => new Reminders(prisma).run();
+    const told = () => telegram.sent.map(({ chat_id }) => chat_id as number).sort((a, b) => a - b);
+    const queued = () => prisma.outbox.count({ where: { queue: TELEGRAM_QUEUE } });
+
+    const join = async (chatId: number, status: 'pending' | 'approved' | 'declined' = 'approved', reviewedAt = inMinutes(-600)) => {
+      const user = await app.get(TelegramUsers).create({ telegramId: chatId, chatId, name: 'Someone', interestIds: [1] });
+      await prisma.application.create({ data: { userId: user.id, clubId, message: '', status, reviewedAt: status === 'pending' ? null : reviewedAt } });
+
+      return user.id;
+    };
+
+    const startIn = (minutes: number) => prisma.club.update({ where: { id: clubId }, data: { startsAt: inMinutes(minutes), createdAt: inMinutes(-1000) } });
+
+    // Queues the reminders while no worker can send them, changes something, and lets a worker go on.
+    const changeBeforeSending = async (change: () => Promise<unknown>) => {
+      await stopWorker(worker!);
+      await remind();
+      const count = await queued();
+      await change();
+      worker = await startWorker();
+      await processed(count);
+    };
+
+    it('reminds the host and the members once, however many workers look at the same moment', async () => {
+      const { startsAt } = await startIn(119);
+      await join(101);
+      await join(102, 'pending');
+      await join(103, 'declined');
+
+      await Promise.all([worker!.get(Reminders).run(), remind(), remind()]);
+      await remind();
+      await processed(2);
+
+      expect(told()).toEqual([HOST, 101]);
+      expect(telegram.sent[0].text).toBe(`${texts.reminder('<b>Zebra</b>')}\n${formatDate(startsAt)}\nPlace: Online`);
+      expect(telegram.buttons).toEqual([{ text: texts.openClub, callback_data: `mine:open:${clubId}` }]);
+    });
+
+    it.each([['later than in 2 hours', 122], ['in the past', -1]])('leaves out a club that starts %s', async (_case, minutes) => {
+      await startIn(minutes);
+      await join(101);
+      await remind();
+
+      expect(await queued()).toBe(0);
+    });
+
+    it('leaves out people who have only just joined, and the host of a club that is only just published', async () => {
+      await startIn(60);
+      await prisma.club.update({ where: { id: clubId }, data: { createdAt: inMinutes(-10) } });
+      await join(101, 'approved', inMinutes(-5));
+      await remind();
+
+      expect(await queued()).toBe(0);
+    });
+
+    it('leaves out users that the bot cannot write to', async () => {
+      await startIn(60);
+      await prisma.user.update({ where: { id: hostId }, data: { telegramChatId: null } });
+      const blocked = await join(101);
+      await prisma.user.update({ where: { id: blocked }, data: { telegramBlockedAt: new Date() } });
+      await remind();
+
+      expect(await queued()).toBe(0);
+    });
+
+    it('sends nothing to a member who left after the reminder was queued', async () => {
+      await startIn(60);
+      const userId = await join(101);
+      await changeBeforeSending(() => prisma.application.deleteMany({ where: { userId } }));
+
+      expect(told()).toEqual([HOST]);
+    });
+
+    it.each([
+      ['closed', () => prisma.club.delete({ where: { id: clubId } })],
+      ['started', () => startIn(-1)],
+      ['moved', () => startIn(600)],
+    ])('sends nothing when the club was %s after the reminder was queued', async (_case, change) => {
+      await startIn(60);
+      await join(101);
+      await changeBeforeSending(change);
+
+      expect(await queued()).toBe(2);
+      expect(told()).toEqual([]);
+    });
+
+    it('reminds again when the club was moved', async () => {
+      await startIn(60);
+      await remind();
+      await processed(1);
+      await startIn(90);
+      await remind();
+      await processed(2);
+
+      expect(told()).toEqual([HOST, HOST]);
+    });
+
+    it.each([['TELEGRAM_BOT_ENABLED', 'false'], ['RABBITMQ_URL', '']])('queues nothing with %s=%s', async (name, value) => {
+      await startIn(60);
+      const before = process.env[name];
+      vi.stubEnv(name, value);
+      await remind();
+      vi.stubEnv(name, before);
+
+      expect(await queued()).toBe(0);
     });
   });
 
