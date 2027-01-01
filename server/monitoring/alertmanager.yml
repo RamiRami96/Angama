@@ -1,0 +1,24 @@
+# alertmanager.sh writes the two files in /tmp, and changes the receiver to nobody when TELEGRAM_ALERT_CHAT_ID is not set.
+global:
+  telegram_api_url: https://api.telegram.org
+
+route:
+  receiver: telegram
+  group_by: [alertname] # three servers down is one message
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 12h # while it is not fixed
+
+receivers:
+  - name: nobody
+  - name: telegram
+    telegram_configs:
+      - bot_token_file: /tmp/telegram-token
+        chat_id_file: /tmp/telegram-chat-id
+        parse_mode: '' # plain text: the summaries contain < and "
+        timeout: 30s
+        message: |-
+          {{ range .Alerts.Firing }}🔴 {{ .Labels.alertname }}{{ with .Labels.instance }} ({{ . }}){{ end }}
+          {{ .Annotations.summary }}
+          {{ end }}{{ range .Alerts.Resolved }}🟢 {{ .Labels.alertname }}{{ with .Labels.instance }} ({{ . }}){{ end }} is over
+          {{ end }}

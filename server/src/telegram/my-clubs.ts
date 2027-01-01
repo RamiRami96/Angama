@@ -15,6 +15,8 @@ import { texts } from './texts.js';
 
 const PAGE_SIZE = 5;
 
+const isOver = ({ startsAt, durationMin }: ClubListItem) => startsAt.getTime() + durationMin * 60_000 <= Date.now();
+
 const toList = () => new InlineKeyboard().text(texts.toMyClubs, 'mine:page:0');
 
 @Injectable()
@@ -124,13 +126,14 @@ export class MyClubs {
     }
 
     // The hosted club first, also when it is over: it must be deleted before the user can host again.
+    // The others stay until they are over, so a member who is late can find the place.
     private async findMine(userId: string) {
         const { hostedClubId } = await this.me.findMe(userId);
         const hosted = hostedClubId ? await findClub(this.queries, hostedClubId, userId) : undefined;
 
         const joined = (await this.me.findAllApplications(userId))
             .map(({ club }) => club)
-            .filter((club) => club.myStatus !== 'declined' && club.startsAt > new Date())
+            .filter((club) => club.myStatus !== 'declined' && !isOver(club))
             .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
 
         return hosted ? [hosted, ...joined] : joined;

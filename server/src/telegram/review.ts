@@ -1,7 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
 import { Composer } from 'grammy';
-import { AlreadyReviewedException, ClubFullException } from '../applications/applications.errors.js';
+import { AlreadyReviewedException, ClubFullException, ClubOverException } from '../applications/applications.errors.js';
 import { ReviewRequestCommand } from '../applications/commands/review-request.command.js';
 import { RequestDetailsService } from '../applications/request-details.js';
 import { answerPress, changeMessage, type BotContext } from './context.js';
@@ -34,6 +34,7 @@ export class Review {
                 if (error instanceof ForbiddenException) return next();
 
                 if (error instanceof ClubFullException) answer = texts.clubFull;
+                else if (error instanceof ClubOverException) answer = texts.clubOver;
                 // Already reviewed also when this press runs again after Telegram failed. Both only show what is true now.
                 else if (!(error instanceof AlreadyReviewedException) && !(error instanceof NotFoundException)) throw error;
             }

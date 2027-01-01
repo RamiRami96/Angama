@@ -41,3 +41,17 @@ tests:
       - { eval_time: 20m, alertname: BotSlow, exp_alerts: [{ exp_annotations: { summary: '95% of Telegram updates take longer than 3 seconds' } }] }
       - { eval_time: 20m, alertname: BotMessagesFail, exp_alerts: [{ exp_annotations: { summary: 'More than 10% of bot messages are not delivered, look at the worker logs' } }] }
       - { eval_time: 20m, alertname: BotQueueLong, exp_alerts: [{ exp_labels: { queue: telegram }, exp_annotations: { summary: 'Over 100 bot messages have waited for 5 minutes, check the worker' } }] }
+
+  - name: every server is gone
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - { eval_time: 20m, alertname: ServerDown, exp_alerts: [{ exp_labels: { job: angama }, exp_annotations: { summary: 'The server does not answer Prometheus' } }] }
+
+  - name: one of two servers is down
+    interval: 1m
+    input_series:
+      - { series: 'up{job="angama",instance="a"}', values: '1x30' }
+      - { series: 'up{job="angama",instance="b"}', values: '0x30' }
+    alert_rule_test:
+      - { eval_time: 20m, alertname: ServerDown, exp_alerts: [{ exp_labels: { job: angama, instance: b }, exp_annotations: { summary: 'The server does not answer Prometheus' } }] }

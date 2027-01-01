@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
+import * as Sentry from '@sentry/node';
 import { ChannelModel, ConfirmChannel, connect, ConsumeMessage } from 'amqplib';
 
 const MAX_ATTEMPTS = 3;
@@ -58,14 +59,8 @@ export class QueueService implements OnApplicationShutdown {
 
     private async startConsumer(queue: string, handler: Handler) {
         const channel = await this.getChannel();
-        const retryDelay = Number(process.env.QUEUE_RETRY_DELAY_MS ?? 10_000);
 
-        await channel.assertQueue(`${queue}.dead`, { durable: true });
-        for (let attempt = 1; attempt < MAX_ATTEMPTS; attempt++) {
-            await channel.assertQueue(`${queue}.retry.${attempt}`, { durable: true, messageTtl: retryDelay * 3 ** (attempt - 1), deadLetterExchange: '', deadLetterRoutingKey: queue });
-        }
-        await channel.assertQueue(queue, { durable: true, deadLetterExchange: '', deadLetterRoutingKey: `${queue}.dead` });
-
+        await this.createQueues(channel, queue);
         await channel.prefetch(PREFETCH);
         await channel.consume(queue, async (message) => {
             if (!message) return;
@@ -79,6 +74,16 @@ export class QueueService implements OnApplicationShutdown {
         });
     }
 
+    private async createQueues(channel: ConfirmChannel, queue: string) {
+        const retryDelay = Number(process.env.QUEUE_RETRY_DELAY_MS ?? 10_000);
+
+        await channel.assertQueue(`${queue}.dead`, { durable: true });
+        for (let attempt = 1; attempt < MAX_ATTEMPTS; attempt++) {
+            await channel.assertQueue(`${queue}.retry.${attempt}`, { durable: true, messageTtl: retryDelay * 3 ** (attempt - 1), deadLetterExchange: '', deadLetterRoutingKey: queue });
+        }
+        await channel.assertQueue(queue, { durable: true, deadLetterExchange: '', deadLetterRoutingKey: `${queue}.dead` });
+    }
+
     private async process(channel: ConfirmChannel, queue: string, handler: Handler, message: ConsumeMessage) {
         try {
             await handler(JSON.parse(message.content.toString()));
@@ -86,6 +91,9 @@ export class QueueService implements OnApplicationShutdown {
             const attempt = Number(message.properties.headers?.['x-attempt'] ?? 1);
 
             this.logger.error(`A job from "${queue}" failed (attempt ${attempt} of ${MAX_ATTEMPTS}): ${(error as Error).message}`);
+
+            // Only the last time: most jobs work at the next attempt. Without the job itself, it can hold names.
+            if (attempt >= MAX_ATTEMPTS) Sentry.captureException(error, { tags: { queue } });
 
             channel.sendToQueue(attempt >= MAX_ATTEMPTS ? `${queue}.dead` : `${queue}.retry.${attempt}`, message.content, {
                 persistent: true,
@@ -101,19 +109,30 @@ export class QueueService implements OnApplicationShutdown {
     }
 
     private async open() {
+        let connection: ChannelModel | undefined;
+
         try {
-            const connection = await connect(process.env.RABBITMQ_URL as string);
-            const channel = await connection.createConfirmChannel();
+            const opened = connection = await connect(process.env.RABBITMQ_URL as string);
 
-            connection.on('error', (error) => this.logger.error(`RabbitMQ: ${error.message}`));
+            opened.on('error', (error) => this.logger.error(`RabbitMQ: ${error.message}`));
+            opened.on('close', () => this.lost(opened));
+
+            const channel = await opened.createConfirmChannel();
+
             channel.on('error', (error) => this.logger.error(`RabbitMQ channel: ${error.message}`));
-            connection.on('close', () => this.lost(connection));
+            // RabbitMQ can close only the channel. Nothing works without it, so start again with a new connection.
+            // setImmediate: the channel also closes in the middle of closing the connection, and that must finish first.
+            channel.on('close', () => setImmediate(() => void opened.close().catch(() => undefined)));
 
-            this.connection = connection;
+            // RabbitMQ may have lost its queues, and it drops a message for a queue that does not exist.
+            for (const queue of this.consumers.keys()) await this.createQueues(channel, queue);
+
+            this.connection = opened;
 
             return channel;
         } catch (error) {
             this.channel = undefined;
+            await connection?.close().catch(() => undefined);
 
             throw error;
         }

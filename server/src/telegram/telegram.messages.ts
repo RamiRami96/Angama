@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import * as Sentry from '@sentry/node';
 import { Api, GrammyError, InlineKeyboard } from 'grammy';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { telegramMessages } from '../metrics/metrics.js';
@@ -13,12 +14,19 @@ export const TELEGRAM_QUEUE = 'telegram';
 
 type Reminder = { userId: string; type: 'reminder'; clubId: string; startsAt: string };
 
-export type TelegramMessage = Reminder | { userId: string; type: keyof typeof texts.messages; clubTitle: string; requestId?: string };
+// With the name of the member: the account may be gone when this is sent.
+type MemberLeft = { userId: string; type: 'member_left'; clubId: string; clubTitle: string; memberName: string };
+
+type ClubChanged = { userId: string; type: 'club_changed'; clubId: string };
+
+export type TelegramMessage = Reminder | MemberLeft | ClubChanged | { userId: string; type: keyof typeof texts.messages; clubTitle: string; requestId?: string };
 
 const GAP_MS = 40; // 25 messages a second. Telegram allows about 30
 const MAX_WAIT_SECONDS = 10 * 60; // RabbitMQ gives a job to somebody else after 30 minutes without an answer
 
 export const isBotOn = () => process.env.TELEGRAM_BOT_ENABLED === 'true';
+
+const openClub = (clubId: string) => new InlineKeyboard().text(texts.openClub, `mine:open:${clubId}`);
 
 // Messages the bot sends by itself. queue() goes inside the transaction, sendNow() after it.
 @Injectable()
@@ -72,6 +80,7 @@ export class TelegramMessages {
                 this.logger.log(`User ${userId} has blocked the bot`);
             } else if (code === 400) {
                 this.logger.error(`Telegram refused a message to ${userId}, it will not be sent: ${(error as Error).message}`);
+                Sentry.captureException(error, { tags: { queue: TELEGRAM_QUEUE } }); // it never gets to the dead queue
             } else {
                 throw error;
             }
@@ -81,6 +90,11 @@ export class TelegramMessages {
     // Read when it is sent, not when it is queued, so the free seats are right. Nothing to say if the request is gone or decided.
     private async contentOf(message: TelegramMessage): Promise<{ text: string; buttons?: InlineKeyboard } | undefined> {
         if (message.type === 'reminder') return this.reminder(message);
+        if (message.type === 'club_changed') return this.clubChanged(message);
+
+        if (message.type === 'member_left') {
+            return { text: texts.memberLeft(cut(message.memberName, 50), cut(message.clubTitle, 100)), buttons: openClub(message.clubId) };
+        }
 
         const { userId, type, clubTitle, requestId } = message;
 
@@ -104,7 +118,27 @@ export class TelegramMessages {
 
         return club && {
             text: `${texts.reminder(cut(club.title, 100))}\n${formatDate(club.startsAt)}\nPlace: ${cut(club.place, 100)}`,
-            buttons: new InlineKeyboard().text(texts.openClub, `mine:open:${clubId}`),
+            buttons: openClub(clubId),
+        };
+    }
+
+    // What is true now, also after several changes. Nothing to say if the club was closed or has started, or the user is not in it any more.
+    private async clubChanged({ userId, clubId }: ClubChanged) {
+        const [club] = await this.prisma.$queryRaw<{ title: string; startsAt: Date; durationMin: number; place: string; language: string }[]>`
+            SELECT c.title, c."startsAt", c."durationMin", c.place, c.language FROM "Club" c
+            JOIN "Application" a ON a."clubId" = c.id AND a."userId" = ${userId} AND a.status <> 'declined'
+            WHERE c.id = ${clubId} AND c."startsAt" > (NOW() AT TIME ZONE 'UTC')
+        `;
+
+        return club && {
+            text: [
+                texts.clubChanged(cut(club.title, 100)),
+                '',
+                `${formatDate(club.startsAt)} · ${club.durationMin} min`,
+                `Place: ${cut(club.place, 100)}`,
+                `Language: ${cut(club.language, 50)}`,
+            ].join('\n'),
+            buttons: openClub(clubId),
         };
     }
 

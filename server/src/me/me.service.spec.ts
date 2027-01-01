@@ -1,5 +1,6 @@
 import { UnauthorizedException } from '@nestjs/common';
 import type { CommandBus } from '@nestjs/cqrs';
+import { LeaveClubCommand } from '../applications/commands/leave-club.command.js';
 import { DeleteClubCommand } from '../clubs/commands/delete-club.command.js';
 import { MeService } from './me.service.js';
 import type { CacheService } from '../cache/cache.service.js';
@@ -76,16 +77,16 @@ describe('MeService', () => {
 
   describe('delete', () => {
     it('deletes the user and refreshes the club list', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'u1' }]);
+      prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'u1' }]);
 
       await service.delete('u1');
 
-      expect(valuesOf(1)).toEqual(['u1']);
+      expect(valuesOf(2)).toEqual(['u1']);
       expect(cache.invalidate).toHaveBeenCalled();
     });
 
     it('deletes the hosted club with its own command, so the members are told', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'c1' }]).mockResolvedValueOnce([{ id: 'u1' }]);
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'c1' }]).mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'u1' }]);
       commands.execute.mockResolvedValueOnce({ id: 'c1' });
 
       await service.delete('u1');
@@ -93,8 +94,17 @@ describe('MeService', () => {
       expect(commands.execute).toHaveBeenCalledWith(new DeleteClubCommand('c1', 'u1'));
     });
 
+    it('leaves the clubs with their own command, so the hosts are told', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ clubId: 'c2' }]).mockResolvedValueOnce([{ id: 'u1' }]);
+      commands.execute.mockResolvedValueOnce({ id: 'a1' });
+
+      await service.delete('u1');
+
+      expect(commands.execute.mock.calls).toEqual([[new LeaveClubCommand('c2', 'u1')]]);
+    });
+
     it('throws 401 when the user does not exist', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+      prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
 
       await expect(service.delete('u1')).rejects.toThrow(UnauthorizedException);
       expect(cache.invalidate).not.toHaveBeenCalled();

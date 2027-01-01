@@ -135,6 +135,19 @@ describe('Telegram webhook (e2e)', () => {
     expect(telegram.sent).toHaveLength(0);
   });
 
+  it('counts the update as done when Telegram refuses the answer, because another try gets the same', async () => {
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const update = startUpdate();
+    telegram.answers = [{ status: 400 }];
+
+    await send(app, update).expect(HttpStatus.OK);
+    await send(app, update).expect(HttpStatus.OK);
+
+    expect(telegram.sent).toHaveLength(0);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('Refused by the test'));
+    error.mockRestore();
+  });
+
   it('stays silent in groups and for updates it does not know', async () => {
     await send(app, startUpdate(-100, 'group')).expect(HttpStatus.OK);
     await send(app, { update_id: nextUpdateId(), poll: {} }).expect(HttpStatus.OK);

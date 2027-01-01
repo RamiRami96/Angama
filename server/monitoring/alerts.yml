@@ -1,8 +1,9 @@
 groups:
   - name: angama
     rules:
+      # absent() is for when every server is gone from Docker's DNS, then there is no up at all
       - alert: ServerDown
-        expr: up{job="angama"} == 0
+        expr: up{job="angama"} == 0 or absent(up{job="angama"})
         for: 1m
         annotations:
           summary: The server does not answer Prometheus

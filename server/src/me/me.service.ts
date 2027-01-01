@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException, UnauthorizedExcepti
 import { CommandBus } from '@nestjs/cqrs';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApplicationRow, MeRow } from './me.model.js';
+import { LeaveClubCommand } from '../applications/commands/leave-club.command.js';
 import { DeleteClubCommand } from '../clubs/commands/delete-club.command.js';
 import { retryOnConflict } from '../prisma/retry.js';
 import { CacheService, CLUBS_CACHE } from '../cache/cache.service.js';
@@ -65,9 +66,20 @@ export class MeService {
     async delete(userId: string): Promise<void> {
         const clubs = await this.prisma.$queryRaw<{ id: string }[]>`SELECT id FROM "Club" WHERE "hostId" = ${userId}`;
 
-        // Not left to ON DELETE CASCADE: this command also tells the members.
-        for (const { id } of clubs) {
-            await this.commands.execute(new DeleteClubCommand(id, userId)).catch((error: unknown) => {
+        const joined = await this.prisma.$queryRaw<{ clubId: string }[]>`
+            SELECT a."clubId" FROM "Application" a
+            JOIN "Club" c ON c.id = a."clubId"
+            WHERE a."userId" = ${userId} AND a.status = 'approved' AND c."startsAt" > (NOW() AT TIME ZONE 'UTC')
+        `;
+
+        // Not left to ON DELETE CASCADE: these commands also tell the members and the hosts.
+        const commands = [
+            ...clubs.map(({ id }) => new DeleteClubCommand(id, userId)),
+            ...joined.map(({ clubId }) => new LeaveClubCommand(clubId, userId)),
+        ];
+
+        for (const command of commands) {
+            await this.commands.execute<DeleteClubCommand | LeaveClubCommand, unknown>(command).catch((error: unknown) => {
                 if (!(error instanceof NotFoundException)) throw error;
             });
         }

@@ -133,6 +133,26 @@ describe('Telegram approve and decline (e2e)', () => {
     expect(await statusOf(other)).toBe('declined');
   });
 
+  it('approves somebody who is late, but not after the club is over, and still lets the organizer decline', async () => {
+    // Their own chats: the test before this one does not wait for its last message.
+    const late = await applyAs(103, 'Dana');
+    const tooLate = await applyAs(104, 'Mira');
+    const startedAgo = (minutes: number) => prisma.club.update({ where: { id: clubId }, data: { seatsTotal: 2, startsAt: new Date(Date.now() - minutes * 60_000) } });
+
+    await startedAgo(59);
+    await press(`request:approve:${late}`);
+    expect(await statusOf(late)).toBe('approved');
+
+    await startedAgo(61);
+    await press(`request:approve:${tooLate}`);
+    expect(lastAnswer()).toBe('This club is already over.');
+    expect(await statusOf(tooLate)).toBe('pending');
+    expect(toldTo(104)).toEqual([]);
+
+    await press(`request:decline:${tooLate}`);
+    expect(await statusOf(tooLate)).toBe('declined');
+  });
+
   it('shows the first decision after a second press, also when it was the other button', async () => {
     const id = await applyAs(101, 'Dana');
 

@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Composer, InlineKeyboard } from 'grammy';
 import { isValidCity, isValidName } from '../common/validation.js';
 import { MeService } from '../me/me.service.js';
-import { answerPress, changeMessage, cleanText, type BotContext } from './context.js';
+import { answerPress, changeMessage, cleanLine, type BotContext } from './context.js';
 import { interestButtons } from './keyboards/interest-buttons.js';
 import { TelegramUsers } from './telegram.users.js';
 import { texts } from './texts.js';
@@ -100,7 +100,7 @@ export class Profile {
             if ((step !== 'city' && step !== 'edit name') || text.startsWith('/')) return next();
 
             const user = await this.users.find(ctx.from.id);
-            const value = cleanText(text);
+            const value = cleanLine(text);
 
             if (!user) return next();
 

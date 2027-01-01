@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
+import * as Sentry from '@sentry/node';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isBotOn, TELEGRAM_QUEUE } from './telegram.messages.js';
 
@@ -33,6 +34,9 @@ export class Reminders {
                 AND u."telegramChatId" IS NOT NULL AND u."telegramBlockedAt" IS NULL
             ORDER BY 1
             ON CONFLICT (id) DO NOTHING
-        `.catch((error: Error) => this.logger.warn(`Reminders will try again: ${error.message}`));
+        `.catch((error: Error) => {
+            this.logger.warn(`Reminders will try again: ${error.message}`);
+            Sentry.captureException(error, { tags: { job: 'reminders' } });
+        });
     }
 }

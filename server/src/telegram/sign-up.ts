@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Composer } from 'grammy';
 import { isValidName } from '../common/validation.js';
-import { answerPress, botNameOf, changeMessage, cleanText, type BotContext } from './context.js';
+import { answerPress, botNameOf, changeMessage, cleanLine, type BotContext } from './context.js';
 import { interestButtons } from './keyboards/interest-buttons.js';
 import { menu } from './menu.js';
 import { MyClubs } from './my-clubs.js';
@@ -33,7 +33,7 @@ export class SignUp {
                 return;
             }
 
-            const name = cleanText(ctx.from.first_name);
+            const name = cleanLine(ctx.from.first_name);
 
             if (isValidName(name)) return this.askInterests(ctx, name, clubId);
 
@@ -80,7 +80,7 @@ export class SignUp {
             if (session?.step === 'interests') return this.askInterests(ctx, session.name, session.clubId, session.interestIds);
             if (session?.step !== 'name') return next();
 
-            const name = cleanText(text);
+            const name = cleanLine(text);
 
             if (!isValidName(name)) return ctx.reply(texts.badName);
 

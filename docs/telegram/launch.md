@@ -8,7 +8,8 @@ The code of the app is in the Git tag `app-final`. The server no longer has the 
 
 - [ ] Decide about the [missing features](#missing-in-the-bot)
 - [ ] A public address with HTTPS for the live bot
-- [ ] Alerts reach a person
+- [ ] Set `TELEGRAM_ALERT_CHAT_ID` and send a test alert, see the [runbook](runbook.md#alerts). Add a check from outside for when the whole computer is down
+- [ ] Set `TELEGRAM_CONTACT`, and read `/privacy` once: is everything true for the live bot, also the hosting, backups and Sentry?
 - [ ] The [manual test](#manual-test) with the real Telegram
 - [ ] A database backup, and one test of restoring it
 
@@ -49,6 +50,9 @@ The code of the app is in the Git tag `app-final`. The server no longer has the 
 - Members and people who wait for an answer are told when a club is closed.
 - A reminder 2 hours before the start.
 - Every date names its time zone.
+- The host sees who is coming, and is told when a member leaves before the start.
+- The host can edit the club before the start. Guests are told about a new type, date, length, language or place.
+- The host can remove a guest before the start. The guest is told and cannot apply to this club again.
 
 ## Manual test
 
@@ -56,6 +60,7 @@ You need a bot from [@BotFather](https://t.me/BotFather) and two Telegram accoun
 
 **Start**
 - [ ] Both: `/start`, choose interests, Done. The menu with four buttons appears.
+- [ ] Guest: type `/`. Telegram shows `/start`, `/cancel`, `/privacy` and `/help`. If not, open the chat again.
 - [ ] Guest: `/start` again. The bot knows you and asks nothing.
 
 **Host a club**
@@ -68,6 +73,8 @@ You need a bot from [@BotFather](https://t.me/BotFather) and two Telegram accoun
 - [ ] Host: the message arrives with exactly this text.
 - [ ] Guest: withdraw. Host: press Approve. The bot says that the request no longer exists.
 - [ ] Guest: apply again. Host: My clubs, the club, Waiting requests, approve. Guest gets a message.
+- [ ] Host: My clubs, the club, Who is coming. Guest is in the list.
+- [ ] Host: the club, Edit. Change the place, then the time. Guest gets a message each time. Change the name: Guest gets none.
 
 **Share**
 - [ ] Host: press Share on the club and send it to Guest. The text is right. Guest opens the link and sees the club.
@@ -75,8 +82,9 @@ You need a bot from [@BotFather](https://t.me/BotFather) and two Telegram accoun
 
 **Afterwards**
 - [ ] Both: the reminder arrives 2 hours before the start.
-- [ ] Guest: leave the club. Its free seat is back.
+- [ ] Guest: leave the club. Its free seat is back, and Host gets a message.
 - [ ] Guest: apply, Host: decline. Guest gets a message.
+- [ ] With a new club: Guest is approved. Host: Who is coming, Guest, Remove from the club. Guest gets a message and cannot apply again.
 - [ ] Host: close the club. Host a club starts at step 1.
 
 **Profile and limits**

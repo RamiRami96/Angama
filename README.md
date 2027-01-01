@@ -31,10 +31,12 @@ Or start everything in Docker (needs the file `server/.env`, it may be empty): `
 | --- | --- |
 | `REDIS_URL` | Default `redis://localhost:6379` |
 | `RABBITMQ_URL` | Send bot messages through a queue, and try again when one fails. Also run `pnpm build` and `pnpm start:worker` |
-| `SENTRY_DSN` | Send server errors to Sentry |
+| `SENTRY_DSN` | Send errors of the server and failed jobs of the worker to Sentry |
 | `TELEGRAM_BOT_ENABLED` | `true` turns the Telegram bot on. Off by default. See [local development](docs/telegram/local-development.md) and the [runbook](docs/telegram/runbook.md) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` | Required when the bot is on |
 | `TELEGRAM_TIME_ZONE` | The bot shows all dates in this zone. Default `Asia/Almaty` |
+| `TELEGRAM_CONTACT` | Whom to ask about privacy, such as `@username` or an email address. Everybody can see it in `/privacy`. Left out if not set |
+| `TELEGRAM_ALERT_CHAT_ID` | Only in Docker: the bot sends alerts to this chat, see the [runbook](docs/telegram/runbook.md#alerts). Off by default |
 | `METRICS_PORT` | The worker serves its own `/metrics` on this port. Off by default |
 
 Do not expose `/metrics` or `METRICS_PORT` to the internet.

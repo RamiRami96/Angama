@@ -35,8 +35,9 @@ function commonAnswers(question: Question, draft: ClubDraft, now: Date): string[
     }
 }
 
-export function hostButtons(question: Question, draft: ClubDraft, now = new Date()) {
-    const buttons = commonAnswers(question, draft, now).map(([label, value]) => InlineKeyboard.text(label, `host:${question}:${value}`));
+// The prefix says who reads the answer: 'host' makes a new club, 'set' changes one.
+export function hostButtons(question: Question, draft: ClubDraft, now = new Date(), prefix: 'host' | 'set' = 'host') {
+    const buttons = commonAnswers(question, draft, now).map(([label, value]) => InlineKeyboard.text(label, `${prefix}:${question}:${value}`));
 
     return buttons.length ? InlineKeyboard.from([buttons]).toFlowed(question === 'seatsTotal' ? 4 : 3) : undefined;
 }

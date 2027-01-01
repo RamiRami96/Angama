@@ -78,6 +78,23 @@ describe('Telegram start and account (e2e)', () => {
       expect(telegram.bodies('answerCallbackQuery')).toHaveLength(3);
     });
 
+    it('can read the privacy text before the account exists, and then goes on', async () => {
+      await send(app, textUpdate('/start', 42, 'D')).expect(HttpStatus.OK);
+      expect(lastText()).toContain('/privacy');
+      await say('Dana');
+      expect(lastText()).toContain('/privacy');
+      await press(button('English'));
+
+      await say('/privacy');
+      expect(lastText()).toBe(texts.privacy());
+      expect(await users()).toEqual([]);
+
+      await press('interest:done');
+      expect((await users())[0].interests.map(({ name }) => name)).toEqual(['English']);
+      await say('/privacy');
+      expect(lastText()).toBe(texts.privacy());
+    });
+
     it('must choose at least one interest', async () => {
       await say('/start');
       await press(button('Done'));
@@ -102,6 +119,15 @@ describe('Telegram start and account (e2e)', () => {
       expect((await users())[0].name).toBe('<b>Dana</b>');
       expect(lastText()).toBe(texts.welcome('<b>Dana</b>'));
       expect(telegram.sent.every((body) => !('parse_mode' in body))).toBe(true); // plain text, so nothing to escape
+    });
+
+    it('gets a name of one line, so it cannot look like other lines of a message', async () => {
+      await send(app, textUpdate('/start', 42, 'D')).expect(HttpStatus.OK);
+      await say('Dana\n\n✅  Approved');
+      await press(button('English'));
+      await press(button('Done'));
+
+      expect((await users())[0].name).toBe('Dana ✅ Approved');
     });
 
     it('sees the question again after typing instead of pressing', async () => {

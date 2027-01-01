@@ -1,10 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
+import * as Sentry from '@sentry/node';
 import { Bot, BotError, GrammyError, session, type NextFunction } from 'grammy';
 import type { Update } from 'grammy/types';
 import { CacheService } from '../cache/cache.service.js';
 import { telegramLimited } from '../metrics/metrics.js';
 import { Apply } from './apply.js';
-import { answerPress, type BotContext, type Conversation } from './context.js';
+import { answerPress, BAD_REQUEST, type BotContext, type Conversation } from './context.js';
+import { EditClub } from './edit-club.js';
 import { FindClubs } from './find-clubs.js';
 import { Host } from './host.js';
 import { HostedClub } from './hosted-club.js';
@@ -32,6 +34,7 @@ export class TelegramBot {
         private readonly profile: Profile,
         private readonly host: Host,
         private readonly hostedClub: HostedClub,
+        private readonly editClub: EditClub,
         private readonly apply: Apply,
         private readonly review: Review,
     ) {}
@@ -47,9 +50,17 @@ export class TelegramBot {
         } catch (error) {
             const cause = error instanceof BotError ? error.error : error;
 
-            if (!(cause instanceof GrammyError) || cause.error_code !== FORBIDDEN) throw cause;
+            if (!(cause instanceof GrammyError)) throw cause;
 
-            this.logger.log(`Update ${update.update_id}: the user cannot be answered`);
+            if (cause.error_code === FORBIDDEN) {
+                this.logger.log(`Update ${update.update_id}: the user cannot be answered`);
+            } else if (cause.error_code === BAD_REQUEST) {
+                // The same answer would be refused again, and Telegram would repeat the update for hours.
+                this.logger.error(`Update ${update.update_id}: Telegram refused the answer: ${cause.message}`);
+                Sentry.captureException(cause);
+            } else {
+                throw cause;
+            }
         }
     }
 
@@ -74,6 +85,7 @@ export class TelegramBot {
         }));
 
         chat.command('help', (ctx) => ctx.reply(texts.help, { reply_markup: menu }));
+        chat.command('privacy', (ctx) => ctx.reply(texts.privacy(), { link_preview_options: { is_disabled: true } }));
         chat.command('cancel', async (ctx) => {
             await ctx.reply(ctx.session ? texts.cancelled : texts.nothingToCancel);
             ctx.session = undefined;
@@ -87,6 +99,8 @@ export class TelegramBot {
         chat.use(this.host.handlers());
         chat.use(this.hostedClub.handlers());
         chat.use(this.profile.handlers());
+        // After all menu buttons too: they are not a new name for a club.
+        chat.use(this.editClub.handlers());
         chat.use(this.apply.handlers());
         chat.use(this.review.handlers());
 

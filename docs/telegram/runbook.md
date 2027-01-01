@@ -9,7 +9,7 @@ The settings are in `server/.env`. After a change, `docker compose restart` is *
 | Stop the bot now | [Turn the bot off](#turn-the-bot-off) |
 | Go back to an older version | [Roll back](#roll-back) |
 | Find out why the bot is silent | [The bot does not answer](#the-bot-does-not-answer) |
-| Know what an alert means | [Alerts](#alerts) |
+| Get alerts in Telegram, or know what one means | [Alerts](#alerts) |
 | Save or restore the database | [Back up the database](#back-up-the-database) |
 | Replace a leaked token | [Change the token](#change-the-token) |
 
@@ -23,7 +23,7 @@ You need a public HTTPS address that leads to nginx. `nginx/docker.conf` has no 
    docker compose up -d worker
    docker compose up -d server
    ```
-3. Tell Telegram the address, then check it:
+3. Tell Telegram the address, then check it. `set` also fills the `/` menu, so run it again when a command changes:
    ```bash
    docker compose run --rm server node scripts/telegram.mjs set https://example.com
    docker compose run --rm server node scripts/telegram.mjs info
@@ -55,6 +55,7 @@ docker compose up -d --build
 
 - **The oldest version that works with the database is `ded610d`.** The migration `remove_app_data` deleted the tables and columns of the app. In `ded610d` the nightly cleanup fails, everything else works.
 - **To go back further,** first [restore the backup](#back-up-the-database) from before that migration. Everything that happened after the backup is lost.
+- **Messages about a member who left or was removed, or about a changed club,** that were already queued fail 3 times in a version that does not know them, and wait in `telegram.dead`. Other messages are still sent.
 
 The rest is only for versions before `ded610d`, with a restored backup:
 
@@ -125,7 +126,7 @@ Do this at once if the token was seen by anybody else. Whoever has it controls t
 
 1. Send `/revoke` to [@BotFather](https://t.me/BotFather) and choose the bot. The old token stops working, and the bot is silent until step 3.
 2. Put the new token in `.env`.
-3. `docker compose up -d server worker`
+3. `docker compose up -d server worker alertmanager`
 4. Run `telegram.mjs set https://example.com` again, as in [Turn the bot on](#turn-the-bot-on), then `info`.
 
 ## Change the webhook secret
@@ -150,17 +151,37 @@ The bot cannot work without Redis. Updates fail then, and Telegram sends them ag
 
 ## Alerts
 
-They are on the Prometheus page, `http://localhost:9090/alerts`. **Nothing sends them to you yet.** The charts are in Grafana, `http://localhost:3001`, "Angama Telegram bot".
+The bot sends them to one chat: 🔴 when something breaks, again every 12 hours while it is broken, and 🟢 when it is over. All alerts are also on the Prometheus page, `http://localhost:9090/alerts`. The charts are in Grafana, `http://localhost:3001`, "Angama Telegram bot".
+
+To get them:
+
+1. Send `/start` to the bot and sign up. A bot cannot write to you first.
+2. Find your chat ID. This shows the newest users:
+   ```bash
+   docker compose exec db psql -U angama -d angama -c 'SELECT name, "telegramChatId" FROM "User" ORDER BY "createdAt" DESC LIMIT 5'
+   ```
+3. Put it in `.env` as `TELEGRAM_ALERT_CHAT_ID`. `TELEGRAM_BOT_TOKEN` must be there too.
+4. `docker compose up -d prometheus alertmanager`
+5. Send a test. It arrives after about 30 seconds, and its end within about 10 minutes:
+   ```bash
+   docker compose exec alertmanager amtool --alertmanager.url=http://localhost:9093 alert add Test --annotation=summary=Hello
+   ```
+
+If nothing arrives, look at `docker compose logs alertmanager`. Without a chat ID it says "alerts are sent to nobody".
+
+- They also come when the bot is turned off.
+- **No message comes when the whole computer, its internet or Telegram is down.** Only a check from outside notices that, such as an uptime service that opens your address.
 
 | Alert | What to do |
 | --- | --- |
+| `ServerDown` | `docker compose ps`, then the server logs. `docker compose up -d server` starts a missing one |
 | `BotUpdatesFail` | Look for "failed" in the server logs. Often Telegram, Redis or PostgreSQL does not answer. If it began with a new version, roll back |
 | `BotSlow` | Look at `DatabasePoolFull` and `SlowRequests` first, then at Redis |
-| `BotMessagesFail` | Look at the worker logs. `refused` means Telegram does not accept the text, `failed` means it could not be reached |
+| `BotMessagesFail` | Look at the worker logs. `refused` means Telegram does not accept the text, `failed` means it could not be reached. Refused messages are also in Sentry |
 | `BotQueueLong` | Is the worker up? After many messages at once, Telegram can ask it to wait. The log then says "Telegram asks to wait" |
 | `WorkerDown` | `docker compose up -d worker`. Nothing is lost: messages wait in the database or in RabbitMQ |
 | `OutboxStuck` | The worker does not reach RabbitMQ. Check both |
-| `DeadLetters` | Messages failed 3 times. Remove the reason, then send them again as below |
+| `DeadLetters` | Messages failed 3 times. The error is in Sentry and the worker logs. Remove the reason, then send them again as below |
 
 Send dead messages again:
 

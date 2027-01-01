@@ -3,12 +3,23 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Api } from 'grammy';
 
 const USAGE = `Usage: pnpm telegram <command>
-  set <https address>   Telegram sends updates to <address>/telegram/webhook
+  set <https address>   Telegram sends updates to <address>/telegram/webhook, and shows the commands in the / menu
   delete                Telegram stops sending updates
   info                  Shows the address, the waiting updates and the last error
   poll                  Only for local development: fetches updates and passes them to the server on this computer`;
 
 const ALLOWED_UPDATES = ['message', 'callback_query'];
+
+// The same as in the help text of the bot (src/telegram/texts.ts)
+const MENU = [
+    { command: 'start', description: 'Begin' },
+    { command: 'cancel', description: 'Stop the current question' },
+    { command: 'privacy', description: 'What I save about you' },
+    { command: 'help', description: 'Show what I can do' },
+];
+
+// Only in private chats: the bot is silent in groups.
+const setMenu = (api) => api.setMyCommands(MENU, { scope: { type: 'all_private_chats' } });
 
 if (existsSync('.env')) process.loadEnvFile();
 
@@ -21,6 +32,7 @@ const commands = {
         const url = `${address.replace(/\/+$/, '')}/telegram/webhook`;
 
         await api.setWebhook(url, { secret_token: secret, allowed_updates: ALLOWED_UPDATES });
+        await setMenu(api);
         console.log(`Telegram now sends updates to ${url}`);
     },
 
@@ -38,6 +50,7 @@ const commands = {
 
         if (url) throw new Error(`This bot has a webhook (${url}). Use another bot for development, or run "pnpm telegram delete"`);
 
+        await setMenu(api);
         console.log(`Waiting for updates, passing them to port ${PORT}. Stop with Ctrl+C`);
 
         for (let offset = 0; ;) {

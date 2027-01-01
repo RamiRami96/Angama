@@ -1,19 +1,42 @@
 import { DESCRIPTION_MAX, DESCRIPTION_MIN, SEATS_MAX, SEATS_MIN, TITLE_MAX, TITLE_MIN } from '../clubs/club-rules.js';
 import { zoneName } from './parse-date.js';
 
+const privacyHint = 'Press /privacy to see what I save about you.';
+
 // All texts of the bot are here, so that languages can be added later.
 // They are sent as plain text. With HTML, names from users would have to be escaped.
 export const texts = {
-    askName: 'Welcome to äñgämä, speaking clubs and social games.\n\nWhat is your name? Use 2 to 50 characters.',
+    askName: `Welcome to äñgämä, speaking clubs and social games. ${privacyHint}\n\nWhat is your name? Use 2 to 50 characters.`,
     badName: 'The name must have 2 to 50 characters. Please send it again.',
-    askInterests: 'Welcome to äñgämä, speaking clubs and social games.\n\nWhat are you interested in? Choose at least one, then press Done.',
+    askInterests: `Welcome to äñgämä, speaking clubs and social games. ${privacyHint}\n\nWhat are you interested in? Choose at least one, then press Done.`,
     chooseInterest: 'Choose at least one interest',
     interestsSaved: (names: string[]) => `Your interests: ${names.join(', ')}`,
     done: 'Done',
     welcome: (name: string) => `Nice to meet you, ${name}! Your account is ready.\n\nPress Find a club to see what is coming up.`,
     welcomeBack: (name: string) => `Welcome back, ${name}!\n\nPress Find a club to see what is coming up.`,
     startFirst: 'Press /start first.',
-    help: 'Find a club - see upcoming clubs\nHost a club - create your own club\nMy clubs - your clubs and requests\nProfile - your name, city and interests\n/start - begin\n/cancel - stop the current question\n/help - show this list',
+    help: 'Find a club - see upcoming clubs\nHost a club - create your own club\nMy clubs - your clubs and requests\nProfile - your name, city and interests\n/start - begin\n/cancel - stop the current question\n/privacy - what I save about you\n/help - show this list',
+    // Must stay true: change it together with what the bot saves, shows or deletes.
+    privacy: (): string => [
+        'What I save',
+        '• Your Telegram ID, so that I know you and can write to you',
+        '• Your name, city and interests',
+        '• The club you host, your requests, and what you write to organizers',
+        'I do not save your phone number or your Telegram username.',
+        '',
+        'Who sees it',
+        '• Everybody who uses this bot: the club you host, with your name',
+        '• The organizer of a club you apply to: your name, city, interests and message',
+        '• The people who run this bot, when they look after it',
+        'Other guests do not see you.',
+        '',
+        'How long',
+        `I keep it until you delete it: ${texts.profile}, ${texts.deleteAccount}. Your account, club and requests are then deleted at once.`,
+        'Copies of messages that I sent, which can contain names, are deleted after about a week. Backups can keep data longer. Messages that are already in a chat stay there.',
+        '',
+        `You can change your name, city and interests in ${texts.profile}.`,
+        ...(process.env.TELEGRAM_CONTACT ? ['', `Questions: ${process.env.TELEGRAM_CONTACT}`] : []),
+    ].join('\n'),
 
     find: 'Find a club',
     chooseFilter: 'Which clubs do you want to see?',
@@ -25,6 +48,7 @@ export const texts = {
     share: 'Share',
     clubDeleted: 'The organizer deleted this club.',
     clubStarted: 'This club has already started.',
+    clubOver: 'This club is already over.',
     clubType: { speaking: 'Speaking club', game: 'Game' },
     freeSeats: (free: number, total: number) => free > 0 ? `Free seats: ${free} of ${total}` : 'No free seats',
 
@@ -54,7 +78,7 @@ export const texts = {
     toMyClubs: '← My clubs',
     noMyClubs: 'You have no clubs yet. Press Find a club to join one.',
     leave: 'Leave club',
-    confirmLeave: (title: string) => `Leave "${title}"? Somebody else can take your seat.`,
+    confirmLeave: (title: string) => `Leave "${title}"? Somebody else can take your seat, and I will tell the organizer.`,
     leaveYes: 'Yes, leave',
     notMember: 'You are not in this club any more.',
 
@@ -91,9 +115,24 @@ export const texts = {
 
     waiting: (total: number) => `Waiting requests: ${total}`,
     nobodyWaits: 'Nobody is waiting for an answer.',
+    coming: (total: number) => `Who is coming: ${total}`,
+    nobodyComes: 'Nobody is coming yet.',
+    comingTo: (title: string) => `Coming to "${title}"`,
+    toMembers: '← Who is coming',
+    remove: 'Remove from the club',
+    confirmRemove: (name: string, title: string) => `Remove ${name} from "${title}"? I will tell them, and they cannot apply to this club again.`,
+    removeYes: 'Yes, remove',
+    notComing: 'This guest is not coming any more.',
     firstPage: '← First page',
     toClub: '← Club',
     toRequests: '← Waiting requests',
+    edit: 'Edit',
+    editClub: 'What do you want to change?\n\nI tell the guests about a new type, date, length, language or place.',
+    editFields: {
+        title: 'Name', type: 'Type', description: 'Description', day: 'Date and time', durationMin: 'Length', language: 'Language', place: 'Place', seatsTotal: 'Seats',
+    },
+    clubSaved: 'Saved.',
+    tooFewSeats: (taken: number) => `${taken} people are already coming, so there must be at least ${taken} seats.`,
     closeClub: 'Close the club',
     confirmClose: (title: string, upcoming: boolean) =>
         `Close "${title}"? The club and its requests will be deleted${upcoming ? ', and I will tell the members' : ''}. This cannot be undone.`,
@@ -122,11 +161,14 @@ export const texts = {
 
     // Sent by the worker
     reminder: (title: string) => `"${title}" starts soon.`,
+    memberLeft: (name: string, title: string) => `${name} left "${title}". Their seat is free again.`,
+    clubChanged: (title: string) => `The organizer changed "${title}". This is the plan now:`,
     openClub: 'Open club',
     messages: {
         request_received: (title: string) => `New request to join "${title}".`,
         request_approved: (title: string) => `You are going to "${title}"!`,
         request_declined: (title: string) => `The organizer of "${title}" declined your request.`,
+        member_removed: (title: string) => `The organizer removed you from "${title}".`,
         club_deleted: (title: string) => `"${title}" was cancelled. The organizer deleted the club.`,
     },
 

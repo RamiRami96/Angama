@@ -5,7 +5,7 @@ import type { Application } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { retryOnConflict } from '../../prisma/retry.js';
 import { TelegramMessages, type TelegramMessage } from '../../telegram/telegram.messages.js';
-import { AlreadyReviewedException, ClubFullException } from '../applications.errors.js';
+import { AlreadyReviewedException, ClubFullException, ClubOverException } from '../applications.errors.js';
 import { ReviewRequestCommand } from './review-request.command.js';
 
 @CommandHandler(ReviewRequestCommand)
@@ -18,8 +18,9 @@ export class ReviewRequestHandler implements ICommandHandler<ReviewRequestComman
 
     async execute({ requestId, userId, status }: ReviewRequestCommand): Promise<Application> {
         const { row, telegram } = await retryOnConflict(() => this.prisma.$transaction(async (tx) => {
-            const found = await tx.$queryRaw<{ status: string; clubId: string; hostId: string; title: string; seatsTotal: number }[]>`
-                SELECT a.status, a."clubId", c."hostId", c.title, c."seatsTotal"
+            const found = await tx.$queryRaw<{ status: string; clubId: string; hostId: string; title: string; seatsTotal: number; isOver: boolean }[]>`
+                SELECT a.status, a."clubId", c."hostId", c.title, c."seatsTotal",
+                    c."startsAt" + c."durationMin" * INTERVAL '1 minute' <= (NOW() AT TIME ZONE 'UTC') AS "isOver"
                 FROM "Application" a
                 JOIN "Club" c ON c.id = a."clubId"
                 WHERE a.id = ${requestId}
@@ -33,6 +34,9 @@ export class ReviewRequestHandler implements ICommandHandler<ReviewRequestComman
             if (request.status !== 'pending') throw new AlreadyReviewedException();
 
             if (status === 'approved') {
+                // Not "has started": a guest who is late may still come.
+                if (request.isOver) throw new ClubOverException();
+
                 const [{ taken }] = await tx.$queryRaw<{ taken: number }[]>`
                     SELECT COUNT(*) AS taken FROM "Application"
                     WHERE "clubId" = ${request.clubId} AND status = 'approved'

@@ -80,6 +80,14 @@ describe('Telegram users (e2e)', () => {
       expect(await row(id)).toMatchObject({ telegramChatId: BigInt(BIG_ID + 1), telegramBlockedAt: null });
     });
 
+    it('makes a user who writes again reachable, also without /start', async () => {
+      const created = await users.create(dana);
+      await prisma.$executeRaw`UPDATE "User" SET "telegramBlockedAt" = NOW() WHERE id = ${created.id}`;
+
+      expect(await users.find(BIG_ID)).toEqual(created);
+      expect(await row(created.id)).toMatchObject({ telegramChatId: BigInt(BIG_ID), telegramBlockedAt: null });
+    });
+
     it('creates different users for different Telegram IDs', async () => {
       await users.create(dana);
       await users.create({ telegramId: BIG_ID + 1, chatId: BIG_ID + 1, name: 'Mira', interestIds: [1] });

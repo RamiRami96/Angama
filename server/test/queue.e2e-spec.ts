@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { connect } from 'amqplib';
 import { randomUUID } from 'node:crypto';
+import { catchSentryEvents, stopSentry } from './fake-sentry.js';
 import { QueueService } from '../src/queue/queue.service.js';
 
 describe('RabbitMQ queue (needs RabbitMQ on localhost:5672)', () => {
@@ -98,6 +99,22 @@ describe('RabbitMQ queue (needs RabbitMQ on localhost:5672)', () => {
     expect(handler.mock.calls.filter(([message]) => message.n === 2)).toHaveLength(1);
   });
 
+  it('tells Sentry once, after the last attempt, and not what is in the job', async () => {
+    const events = catchSentryEvents();
+    await service.consume(queue, async (message: { n: number }) => {
+      if (message.n === 1) throw new Error('boom');
+    });
+
+    await service.publish(queue, { n: 1, text: 'private words' });
+    await service.publish(queue, { n: 2 });
+
+    await vi.waitFor(async () => expect(await deadMessages()).toHaveLength(1), { timeout: 5000 });
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ tags: { queue }, exception: { values: [{ value: 'boom' }] } });
+    expect(JSON.stringify(events)).not.toContain('private words');
+    await stopSentry();
+  });
+
   it('moves the dead messages back to the queue so they get another try', async () => {
     const handler = vi.fn(async () => undefined);
     await service.consume(queue, handler);
@@ -149,5 +166,30 @@ describe('RabbitMQ queue (needs RabbitMQ on localhost:5672)', () => {
     await service.publish(queue, { after: 'drop' });
 
     await vi.waitFor(() => expect(handler).toHaveBeenCalledWith({ after: 'drop' }), { timeout: 8000 });
+  });
+
+  it('starts consuming again when RabbitMQ closes only the channel', async () => {
+    const handler = vi.fn(async () => undefined);
+    await service.consume(queue, handler);
+
+    // What RabbitMQ also does to a job without an answer for 30 minutes
+    const channel = await (service as unknown as { channel: Promise<{ assertQueue: (name: string, options: object) => Promise<unknown> }> }).channel;
+    await expect(channel.assertQueue(queue, { durable: false })).rejects.toThrow('PRECONDITION_FAILED');
+
+    await vi.waitFor(() => service.publish(queue, { after: 'close' }));
+    await vi.waitFor(() => expect(handler).toHaveBeenCalledWith({ after: 'close' }), { timeout: 8000 });
+  });
+
+  it('does not lose a message that is published before the consumer is back, when RabbitMQ has lost its queues', async () => {
+    const handler = vi.fn(async () => undefined);
+    await service.consume(queue, handler);
+
+    const connection = await connect(url);
+    await (await connection.createChannel()).deleteQueue(queue);
+    await connection.close();
+    await (service as unknown as { connection: { close: () => Promise<void> } }).connection.close();
+    await service.publish(queue, { after: 'loss' });
+
+    await vi.waitFor(() => expect(handler).toHaveBeenCalledWith({ after: 'loss' }), { timeout: 8000 });
   });
 });

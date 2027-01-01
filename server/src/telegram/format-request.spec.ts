@@ -3,7 +3,7 @@ import { formatRequest } from './format-request.js';
 
 const request: RequestDetails = {
   id: 'a1', clubId: 'c1', appliedAt: new Date('2030-01-15T18:00:00.000Z'), status: 'pending', message: 'Hi, I am new here', name: 'Dana', city: 'Almaty', interests: ['English', 'Mafia'],
-  clubTitle: 'Zebra', seatsTotal: 5, seatsTaken: 2,
+  clubTitle: 'Zebra', seatsTotal: 5, seatsTaken: 2, hasStarted: false,
 };
 
 describe('formatRequest', () => {

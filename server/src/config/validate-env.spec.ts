@@ -19,6 +19,11 @@ describe('validateWorkerEnv', () => {
     expect(validateWorkerEnv(env)).toBe(env);
     expect(() => validateWorkerEnv({ ...env, TELEGRAM_BOT_ENABLED: 'true' })).toThrow('Missing environment variables: TELEGRAM_BOT_TOKEN');
   });
+
+  it('refuses a wrong flag or time zone, like the API, because the worker writes dates too', () => {
+    expect(() => validateWorkerEnv({ ...env, TELEGRAM_BOT_ENABLED: '1' })).toThrow('TELEGRAM_BOT_ENABLED must be true or false');
+    expect(() => validateWorkerEnv({ ...env, TELEGRAM_TIME_ZONE: 'Almaty' })).toThrow('TELEGRAM_TIME_ZONE must be a time zone');
+  });
 });
 
 describe('validateApiEnv', () => {

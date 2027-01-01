@@ -1,5 +1,6 @@
 import { HttpStatus, INestApplication } from '@nestjs/common';
 import { CacheService } from '../src/cache/cache.service.js';
+import { SEATS_MAX } from '../src/clubs/club-rules.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { TelegramUsers } from '../src/telegram/telegram.users.js';
 import { texts } from '../src/telegram/texts.js';
@@ -71,7 +72,7 @@ describe('Telegram manage a hosted club (e2e)', () => {
   it('offers to manage the club from My clubs and from Host a club', async () => {
     await addRequests(2);
     await addRequests(1, 'approved');
-    const buttons = [texts.waiting(2), texts.share, texts.closeClub, texts.toMyClubs];
+    const buttons = [texts.waiting(2), texts.coming(1), texts.share, texts.edit, texts.closeClub, texts.toMyClubs];
 
     await say(texts.myClubs);
     await press(data('Zebra'));
@@ -165,6 +166,140 @@ describe('Telegram manage a hosted club (e2e)', () => {
         expect(shown()).not.toContain('Guest');
         expect(labels()).toEqual([texts.toMyClubs]);
       }
+    });
+  });
+
+  describe('who is coming', () => {
+    it('lists the approved members only, with their city, and goes back to the club', async () => {
+      await addRequests(1, 'declined');
+      await addRequests(2);
+      await prisma.user.updateMany({ data: { name: 'Not coming' }, where: { name: { startsWith: 'Guest' } } });
+      await addRequests(2, 'approved');
+      await prisma.user.updateMany({ where: { name: 'Guest 2' }, data: { city: 'Almaty' } });
+      await press(`mine:open:${clubId}`);
+
+      await press(data(texts.coming(2)));
+      expect(shown()).toBe(`${texts.coming(2)}\n\n1. Guest 1\n2. Guest 2, Almaty`);
+      expect(labels()).toEqual(['1. Guest 1', '2. Guest 2', texts.toClub]);
+
+      await press(data(texts.toClub));
+      expect(labels()).toContain(texts.coming(2));
+    });
+
+    it('says when nobody is coming yet', async () => {
+      await press(`hosted:members:${clubId}`);
+
+      expect(shown()).toBe(texts.nobodyComes);
+      expect(labels()).toEqual([texts.toClub]);
+    });
+
+    it('fits a full club of the largest size into one message', async () => {
+      await addRequests(SEATS_MAX, 'approved');
+      await prisma.user.updateMany({ where: { name: { startsWith: 'Guest' } }, data: { name: '😀'.repeat(50), city: '😀'.repeat(50) } });
+      await press(`hosted:members:${clubId}`);
+
+      expect(shown()).toContain(`\n${SEATS_MAX}. 😀`);
+      expect(shown().length).toBeLessThanOrEqual(4096);
+    });
+
+    it('shows nothing to another user, also to a member', async () => {
+      await addRequests(1, 'approved');
+      const member = await addUser(43, 'Mira');
+      await prisma.application.create({ data: { userId: member.id, clubId, message: '', status: 'approved' } });
+      await press(`hosted:members:${clubId}`, 43);
+
+      expect(shown()).toBe(texts.notHosting);
+      await press(`mine:open:${clubId}`, 43);
+      expect(labels()).not.toContain(texts.coming(2));
+    });
+  });
+
+  describe('removing a guest', () => {
+    const statusOf = async (id: string) => (await prisma.application.findUnique({ where: { id } }))?.status;
+    const addMember = async (chatId: number, name: string) => {
+      const { id } = await addUser(chatId, name);
+
+      return prisma.application.create({ data: { userId: id, clubId, message: 'Hello', status: 'approved' } });
+    };
+
+    it('shows the guest, asks first, frees the seat, and the guest cannot apply again', async () => {
+      const { id } = await addMember(43, 'Mira');
+      await press(`hosted:members:${clubId}`);
+      await press(data('1. Mira'));
+      expect(shown()).toBe(`${texts.comingTo('Zebra')}\n\nMira\nInterests: English\nMessage: Hello`);
+      expect(labels()).toEqual([texts.remove, texts.toMembers]);
+
+      await press(data(texts.remove));
+      expect(shown()).toBe(texts.confirmRemove('Mira', 'Zebra'));
+      expect(labels()).toEqual([texts.removeYes, texts.cancel]);
+      expect(await statusOf(id)).toBe('approved');
+      const yes = data(texts.removeYes);
+      expect(Buffer.byteLength(yes)).toBeLessThanOrEqual(64);
+      await Promise.all([press(yes), press(yes, 42, second)]); // pressed twice
+
+      expect(telegram.bodies('editMessageText').at(-1)?.text).toBe(texts.nobodyComes);
+      expect(lastAnswer()).toBe(texts.notComing);
+      expect(await statusOf(id)).toBe('declined');
+      await vi.waitFor(() => expect(telegram.sent.filter((body) => body.chat_id === 43).map(({ text }) => text)).toEqual([texts.messages.member_removed('Zebra')]));
+
+      await press(`apply:start:${clubId}`, 43);
+      expect(lastAnswer()).toBe(texts.myStatus.declined);
+      await press(`mine:open:${clubId}`);
+      expect(shown()).toContain('Free seats: 5 of 5');
+    });
+
+    it('can be cancelled, and goes back to the list', async () => {
+      const { id } = await addMember(43, 'Mira');
+      await press(`member:remove:${id}`);
+      await press(data(texts.cancel));
+      expect(labels()).toEqual([texts.remove, texts.toMembers]);
+      await press(data(texts.toMembers));
+
+      expect(labels()).toEqual(['1. Mira', texts.toClub]);
+      expect(await statusOf(id)).toBe('approved');
+    });
+
+    it('is not possible after the start, when the guest may be there already', async () => {
+      const { id } = await addMember(43, 'Mira');
+      await press(`member:remove:${id}`);
+      const yes = data(texts.removeYes);
+      await prisma.club.update({ where: { id: clubId }, data: { startsAt: new Date(Date.now() - 60_000) } });
+
+      await press(yes);
+      expect(lastAnswer()).toBe(texts.clubStarted);
+      expect(await statusOf(id)).toBe('approved');
+      await press(data('1. Mira'));
+      expect(labels()).toEqual([texts.toMembers]);
+      await press(`member:remove:${id}`);
+      expect(labels()).not.toContain(texts.removeYes);
+    });
+
+    it('does not touch a waiting request or a guest who has just left', async () => {
+      const [waiting] = await addRequests(1);
+      for (const action of ['open', 'remove', 'removed']) {
+        await press(`member:${action}:${waiting}`);
+        expect(shown()).toBe(texts.nobodyComes);
+        expect(lastAnswer()).toBe(texts.notComing);
+      }
+      expect(await statusOf(waiting)).toBe('pending');
+
+      await prisma.application.delete({ where: { id: waiting } });
+      await press(`member:removed:${waiting}`);
+      expect(shown()).toBe(texts.requestGone);
+    });
+
+    it('lets only the host do it', async () => {
+      const { id } = await addMember(43, 'Mira');
+      await addUser(44, 'Stranger');
+
+      for (const chatId of [43, 44]) {
+        for (const action of ['open', 'remove', 'removed']) {
+          await press(`member:${action}:${id}`, chatId);
+          expect(shown()).toBe(texts.requestGone);
+          expect(labels()).toEqual([texts.toMyClubs]);
+        }
+      }
+      expect(await statusOf(id)).toBe('approved');
     });
   });
 

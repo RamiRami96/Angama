@@ -4,9 +4,13 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { connect } from 'amqplib';
 import { randomUUID } from 'node:crypto';
 import { ApplyToClubCommand } from '../src/applications/commands/apply-to-club.command.js';
+import { LeaveClubCommand } from '../src/applications/commands/leave-club.command.js';
+import { RemoveMemberCommand } from '../src/applications/commands/remove-member.command.js';
 import { ReviewRequestCommand } from '../src/applications/commands/review-request.command.js';
+import { EditClubCommand } from '../src/clubs/commands/edit-club.command.js';
 import { DeleteClubCommand } from '../src/clubs/commands/delete-club.command.js';
 import { telegramMessages } from '../src/metrics/metrics.js';
+import { MeService } from '../src/me/me.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { QueueService } from '../src/queue/queue.service.js';
 import { TELEGRAM_QUEUE, TelegramMessages } from '../src/telegram/telegram.messages.js';
@@ -15,6 +19,7 @@ import { Reminders } from '../src/telegram/reminders.js';
 import { TelegramUsers } from '../src/telegram/telegram.users.js';
 import { texts } from '../src/telegram/texts.js';
 import { WorkerModule } from '../src/worker.module.js';
+import { catchSentryEvents, stopSentry } from './fake-sentry.js';
 import { FakeTelegram, TOKEN, turnBotOn } from './fake-telegram.js';
 import { closeTestApp, createTestApp, resetDb } from './helpers.js';
 
@@ -181,6 +186,75 @@ describe('Messages from the bot (e2e, needs RabbitMQ on localhost:5672)', () => 
 
       expect(await prisma.outbox.count()).toBe(0);
     });
+  });
+
+  describe('when a member leaves', () => {
+    const join = (status: 'pending' | 'approved' = 'approved') => prisma.application.create({ data: { userId: guestId, clubId, message: '', status } });
+    const left = { chat_id: HOST, text: texts.memberLeft('Guest', '<b>Zebra</b>') };
+
+    it('tells the host once, with a button to the club', async () => {
+      await join();
+
+      const results = await Promise.allSettled([1, 2].map(() => commands.execute(new LeaveClubCommand(clubId, guestId))));
+      await processed(1);
+
+      expect(results.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
+      expect(texted()).toEqual([left]);
+      expect(telegram.buttons).toEqual([{ text: texts.openClub, callback_data: `mine:open:${clubId}` }]);
+    });
+
+    it('tells the host also when the member deletes the account', async () => {
+      await join();
+
+      await app.get(MeService).delete(guestId);
+      await processed(1);
+
+      expect(texted()).toEqual([left]);
+      expect(await prisma.user.count({ where: { id: guestId } })).toBe(0);
+    });
+
+    it('does not tell about somebody who was only waiting, or about a club that has started', async () => {
+      await join('pending');
+      await expect(commands.execute(new LeaveClubCommand(clubId, guestId))).rejects.toThrow('You are not a member');
+
+      await prisma.application.updateMany({ data: { status: 'approved' } });
+      await prisma.club.update({ where: { id: clubId }, data: { startsAt: new Date(Date.now() - HOUR) } });
+      await commands.execute(new LeaveClubCommand(clubId, guestId));
+
+      expect(await prisma.application.count()).toBe(0);
+      expect(await prisma.outbox.count()).toBe(0);
+    });
+  });
+
+  it('tells a guest what the club looks like when the message is sent, and nothing after they have left', async () => {
+    const { id } = await prisma.application.create({ data: { userId: guestId, clubId, message: '', status: 'approved' } });
+    const { startsAt } = await prisma.club.findUniqueOrThrow({ where: { id: clubId } });
+    await stopWorker(worker!);
+    await commands.execute(new EditClubCommand(clubId, hostId, { place: 'Park' }));
+    await prisma.club.update({ where: { id: clubId }, data: { place: 'Abay Avenue 10' } });
+    worker = await startWorker();
+    await processed(1);
+
+    const text = [texts.clubChanged('<b>Zebra</b>'), '', `${formatDate(startsAt)} · 60 min`, 'Place: Abay Avenue 10', 'Language: English'].join('\n');
+    expect(texted()).toEqual([{ chat_id: GUEST, text }]);
+    expect(telegram.buttons).toEqual([{ text: texts.openClub, callback_data: `mine:open:${clubId}` }]);
+
+    await stopWorker(worker);
+    await commands.execute(new EditClubCommand(clubId, hostId, { place: 'Online' }));
+    await prisma.application.delete({ where: { id } });
+    worker = await startWorker();
+    await processed(2);
+    expect(telegram.sent).toHaveLength(1);
+  });
+
+  it('tells a guest once that the host removed them', async () => {
+    const { id } = await prisma.application.create({ data: { userId: guestId, clubId, message: '', status: 'approved' } });
+
+    const results = await Promise.allSettled([1, 2].map(() => commands.execute(new RemoveMemberCommand(id, hostId))));
+    await processed(1);
+
+    expect(results.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(texted()).toEqual([{ chat_id: GUEST, text: texts.messages.member_removed('<b>Zebra</b>') }]);
   });
 
   describe('reminders', () => {
@@ -355,6 +429,21 @@ describe('Messages from the bot (e2e, needs RabbitMQ on localhost:5672)', () => 
     await processed(1);
 
     expect(await count()).toBe(before + expected);
+  });
+
+  it.each([
+    ['refuses a message, which is then lost', [{ status: 400 }]],
+    ['cannot be reached three times', [{ status: 500 }, { status: 500 }, { status: 500 }]],
+  ])('tells Sentry when Telegram %s, without the token, names or texts', async (_case, answers) => {
+    const events = catchSentryEvents();
+    telegram.answers = answers;
+    await applyNow();
+
+    await vi.waitFor(() => expect(events).toHaveLength(1), { timeout: 10_000 });
+    const sent = JSON.stringify(events);
+    expect(sent).toContain('sendMessage');
+    for (const secret of [TOKEN, 'Guest', 'Zebra', 'chat_id']) expect(sent).not.toContain(secret);
+    await stopSentry();
   });
 
   it('keeps a message in telegram.dead after the last try', async () => {

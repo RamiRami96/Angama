@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
-import { Composer, type InlineKeyboard } from 'grammy';
+import { Composer } from 'grammy';
 import { AlreadyHostingException, ClubInPastException } from '../clubs/clubs.errors.js';
 import { CreateClubCommand } from '../clubs/commands/create-club.command.js';
 import { MeService } from '../me/me.service.js';
 import { isFull, nextQuestion, readAnswer, stepOf, type ClubDraft, type FullDraft } from './club-draft.js';
-import { answerPress, botNameOf, changeMessage, cleanText, type BotContext } from './context.js';
+import { answerPress, botNameOf, cleanText, showMessage, type BotContext } from './context.js';
 import { findClub } from './find-club.js';
 import { formatClub } from './format-club.js';
 import { HostedClub } from './hosted-club.js';
@@ -48,7 +48,7 @@ export class Host {
             if (ctx.match[1] === 'again') {
                 await this.ask(ctx, ctx.update.update_id, {}, user);
             } else {
-                await this.show(ctx, texts.cancelled);
+                await showMessage(ctx, texts.cancelled);
                 ctx.session = undefined;
             }
 
@@ -118,7 +118,7 @@ export class Host {
             ? `${texts.checkClub}\n\n${this.preview(draft, user)}`
             : `${stepOf(question!)}\n${texts.hostQuestions[question!]()}`;
 
-        await this.show(ctx, problem ? `${problem}\n\n${text}` : text, question ? hostButtons(question, draft) : summaryButtons(id));
+        await showMessage(ctx, problem ? `${problem}\n\n${text}` : text, question ? hostButtons(question, draft) : summaryButtons(id));
         ctx.session = { step: 'host', id, draft };
     }
 
@@ -156,16 +156,8 @@ export class Host {
 
         const { text, buttons } = await this.hosted.show(club, userId, botNameOf(ctx));
 
-        await this.show(ctx, `${title}\n\n${text}`, buttons);
+        await showMessage(ctx, `${title}\n\n${text}`, buttons);
 
         return true;
-    }
-
-    // A press changes its own message, a typed answer gets a new one.
-    private async show(ctx: BotContext, text: string, buttons?: InlineKeyboard) {
-        const other = { reply_markup: buttons, link_preview_options: { is_disabled: true } };
-
-        if (ctx.callbackQuery) await changeMessage(ctx, text, other);
-        else await ctx.reply(text, other);
     }
 }

@@ -53,7 +53,7 @@ export class TelegramUpdates {
 
             return 'done';
         } catch (error) {
-            this.logger.warn(`Update ${update.update_id} failed, Telegram will send it again`);
+            this.logger.warn(`Update ${update.update_id} failed, Telegram will send it again: ${(error as Error).message}`);
             throw error;
         } finally {
             await release();

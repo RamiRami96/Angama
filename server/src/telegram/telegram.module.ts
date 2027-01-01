@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MeModule } from '../me/me.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { Apply } from './apply.js';
+import { EditClub } from './edit-club.js';
 import { FindClubs } from './find-clubs.js';
 import { Host } from './host.js';
 import { HostedClub } from './hosted-club.js';
@@ -19,6 +20,6 @@ import { TelegramUsers } from './telegram.users.js';
 @Module({
     imports: [MeModule, PrismaModule, TelegramMessagesModule],
     controllers: [TelegramController],
-    providers: [Apply, FindClubs, Host, HostedClub, MyClubs, Profile, Review, SignUp, TelegramBot, TelegramUpdates, TelegramUsers],
+    providers: [Apply, EditClub, FindClubs, Host, HostedClub, MyClubs, Profile, Review, SignUp, TelegramBot, TelegramUpdates, TelegramUsers],
 })
 export class TelegramModule {}

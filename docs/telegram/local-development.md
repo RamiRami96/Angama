@@ -53,7 +53,7 @@ After any answer except 200, Telegram sends the update again. `poll` does the sa
 
 ## Messages from the bot
 
-When somebody applies, is approved or declined, or a club is deleted, the worker writes to the user. It also sends a reminder 2 hours before a club starts. Without `RABBITMQ_URL` the server sends these messages itself and does not try again, and there are no reminders.
+When somebody applies, is approved or declined, a member leaves or is removed, or a club is changed or deleted, the worker writes to the user. It also sends a reminder 2 hours before a club starts. Without `RABBITMQ_URL` the server sends these messages itself and does not try again, and there are no reminders.
 
 - A failed message is tried 3 times and then waits in the queue `telegram.dead`. Send it again with `pnpm replay telegram`.
 - When you turn the bot on, restart the worker first. RabbitMQ drops messages for a queue that no worker has created yet.

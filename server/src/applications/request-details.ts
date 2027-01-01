@@ -13,6 +13,7 @@ export type RequestDetails = {
     clubTitle: string;
     seatsTotal: number;
     seatsTaken: number;
+    hasStarted: boolean;
 }
 
 // One request, as its organizer sees it. A plain service, because the worker has no QueryBus.
@@ -27,6 +28,7 @@ export class RequestDetailsService {
                     JOIN "Interest" i ON i.id = iu."A"
                     WHERE iu."B" = u.id ORDER BY i.name) AS interests,
                 c.title AS "clubTitle", c."seatsTotal",
+                c."startsAt" <= (NOW() AT TIME ZONE 'UTC') AS "hasStarted",
                 (SELECT CAST(COUNT(*) AS integer) FROM "Application" x
                     WHERE x."clubId" = c.id AND x.status = 'approved') AS "seatsTaken"
             FROM "Application" a

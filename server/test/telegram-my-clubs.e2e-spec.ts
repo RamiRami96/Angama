@@ -82,6 +82,14 @@ describe('Telegram my clubs and profile (e2e)', () => {
       expect(shown()).toMatch(new RegExp(`Mine\n.*\n${texts.myStatus.host}\n\nSooner\n.*\n${texts.myStatus.pending}\n\nLater\n.*\n${texts.myStatus.approved}$`));
     });
 
+    it('keeps a club until it is over, so somebody who is late can find the place', async () => {
+      await addClub('Running', 'approved', -0.5);
+
+      await say(texts.myClubs);
+
+      expect(labels()).toEqual(['Running']);
+    });
+
     it('says when there are none', async () => {
       await say(texts.myClubs);
 
