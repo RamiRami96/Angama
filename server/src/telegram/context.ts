@@ -10,6 +10,7 @@ export type Conversation =
     | { step: 'edit interests'; interestIds: number[] }
     | { step: 'message'; clubId: string; title: string }
     | { step: 'confirm'; clubId: string; title: string; message: string }
+    | { step: 'search' } // a text to search clubs for
     | { step: 'host'; id: number; draft: ClubDraft }
     | { step: 'edit club'; clubId: string; question: Question; day?: string }; // day: already chosen, the time is next
 

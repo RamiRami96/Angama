@@ -106,7 +106,7 @@ describe('Telegram host a club (e2e)', () => {
 
     await addUser(43, 'Mira');
     await send(app, textUpdate(texts.find, 43)).expect(HttpStatus.OK);
-    await send(app, pressUpdate(telegram.buttons[0].callback_data, 43)).expect(HttpStatus.OK);
+    await send(app, pressUpdate(telegram.buttons.at(-1)!.callback_data, 43)).expect(HttpStatus.OK);
     expect(shown()).toContain('Zebra');
   });
 

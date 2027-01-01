@@ -57,7 +57,10 @@ describe('Telegram apply to a club (e2e)', () => {
   const lastMessage = () => telegram.calls.findLast(({ method }) => method !== 'answerCallbackQuery')?.body.text ?? '';
   const lastAnswer = () => telegram.bodies('answerCallbackQuery').at(-1)?.text;
   const requests = () => prisma.application.findMany({ where: { userId } });
-  const openClub = () => press('find:all');
+  const openClub = async () => {
+    await press('find:menu');
+    await press(data(texts.showClubs));
+  };
 
   const takeLastSeat = async () => {
     const other = await prisma.user.create({ data: { name: 'Quick' } });

@@ -36,7 +36,7 @@ describe('Telegram find clubs (e2e)', () => {
 
   beforeEach(async () => {
     await resetDb(app);
-    await redis.del('telegram:session:42', 'telegram:search:42');
+    await redis.del('telegram:session:42', 'telegram:search:42', 'telegram:filters:42');
     await app.get(TelegramUsers).create({ telegramId: 42, chatId: 42, name: 'Dana', interestIds: [1] });
     telegram.reset();
   });
@@ -66,9 +66,13 @@ describe('Telegram find clubs (e2e)', () => {
   const title = () => shown().split('\n')[0];
   const lastAnswer = () => telegram.bodies('answerCallbackQuery').at(-1)?.text;
 
-  const find = async (filter: string) => {
+  const on = (label: string) => `✅ ${label}`;
+  const FILTERS = ['This week', 'Online', 'English', 'Free seats', 'Speaking clubs', 'Games'];
+
+  const find = async (...filters: string[]) => {
     await say(texts.find);
-    await press(data(filter));
+    for (const filter of filters) await press(data(filter));
+    await press(data(texts.showClubs));
   };
 
   // Presses Next until it is gone.
@@ -92,9 +96,9 @@ describe('Telegram find clubs (e2e)', () => {
   it('shows the filters, and then a club in the same message', async () => {
     await addClub('Zebra');
     await say(texts.find);
-    expect(labels()).toEqual(['All upcoming', 'This week', 'Online', 'English', 'Free seats', 'Speaking clubs', 'Games']);
+    expect(labels()).toEqual([...FILTERS, texts.searchText, texts.showClubs]);
 
-    await press(data('All upcoming'));
+    await press(data(texts.showClubs));
 
     expect(title()).toBe('Zebra');
     expect(shown()).toContain('Organizer: Host of Zebra');
@@ -106,19 +110,20 @@ describe('Telegram find clubs (e2e)', () => {
   });
 
   it.each([
-    ['All upcoming', ['Fits', 'Other']],
-    ['This week', ['Fits']],
-    ['Online', ['Fits']],
-    ['English', ['Fits']],
-    ['Free seats', ['Fits']],
-    ['Speaking clubs', ['Fits']],
-    ['Games', ['Other']],
-  ])('filter "%s" finds the right clubs', async (filter, expected) => {
+    [[], ['Fits', 'Other']],
+    [['This week'], ['Fits']],
+    [['Online'], ['Fits']],
+    [['English'], ['Fits']],
+    [['Free seats'], ['Fits']],
+    [['Speaking clubs'], ['Fits']],
+    [['Games'], ['Other']],
+    [['This week', 'Online', 'English', 'Free seats', 'Speaking clubs'], ['Fits']],
+  ])('filters %j find the right clubs', async (filters, expected) => {
     await addClub('Fits');
     await addClub('Other', { startsAt: new Date(Date.now() + 8 * DAY), place: 'Library', language: 'Kazakh', type: 'game' }, 2);
     await addClub('Past', { startsAt: new Date(Date.now() - HOUR) });
 
-    await find(filter);
+    await find(...filters);
 
     expect(await allTitles()).toEqual(expected);
   });
@@ -126,15 +131,184 @@ describe('Telegram find clubs (e2e)', () => {
   it('says that nothing was found, and lets the user change the filter', async () => {
     await find('Games');
 
-    expect(shown()).toBe(texts.noClubs);
+    expect(shown()).toBe('No clubs match: Games.');
     expect(labels()).toEqual([texts.changeFilter]);
+
+    await press(data(texts.changeFilter));
+    expect(labels()).toContain(on('Games'));
+
+    await press(data(on('Games')));
+    await press(data(texts.showClubs));
+    expect(shown()).toBe('There are no upcoming clubs yet.');
+  });
+
+  it('shows only clubs that fit every chosen filter, also on the next page', async () => {
+    await addClub('Library', { place: 'Library' });
+    await addClub('Full', {}, 2);
+    await addClub('Kazakh', { language: 'Kazakh' });
+    const names = Array.from({ length: 22 }, (_, i) => `Club ${i + 1}`);
+    for (const [i, name] of names.entries()) await addClub(name, { startsAt: new Date(Date.now() + DAY + i * HOUR) });
+
+    await find('Free seats', 'Online', 'English');
+
+    expect(await allTitles()).toEqual(names);
+  });
+
+  it('marks what is chosen, on any server, and only one kind of club', async () => {
+    await say(texts.find);
+    await press(data('Online'));
+    await press(data('Games'), second);
+    expect(labels().slice(0, 6)).toEqual(['This week', on('Online'), 'English', 'Free seats', 'Speaking clubs', on('Games')]);
+
+    await press(data('Speaking clubs'));
+    expect(labels().slice(0, 6)).toEqual(['This week', on('Online'), 'English', 'Free seats', on('Speaking clubs'), 'Games']);
+
+    await press(data(on('Online')));
+    expect(labels().slice(0, 6)).toEqual(['This week', 'Online', 'English', 'Free seats', on('Speaking clubs'), 'Games']);
+    expect(telegram.sent).toHaveLength(1);
+  });
+
+  it('does not switch back when a filter is pressed twice', async () => {
+    await say(texts.find);
+    const online = data('Online');
+
+    await Promise.all([press(online), press(online, second)]);
+
+    expect(labels()).toContain(on('Online'));
+  });
+
+  it('keeps the filters for Change filter, and starts empty from the menu', async () => {
+    await addClub('Zebra');
+    await find('Online', 'English');
+
+    await press(data(texts.changeFilter));
+    expect(labels().filter((label) => label.startsWith('✅'))).toEqual([on('Online'), on('English')]);
+
+    await say(texts.find);
+    expect(labels().filter((label) => label.startsWith('✅'))).toEqual([]);
+  });
+
+  it('refuses the buttons of an older filter menu', async () => {
+    await say(texts.find);
+    const old = [data('Online'), data(texts.searchText), data(texts.showClubs)];
+    await say(texts.find);
+
+    for (const button of old) {
+      await press(button);
+      expect(lastAnswer()).toBe(texts.oldButton);
+    }
+  });
+
+  describe('search by text', () => {
+    const ask = async (...filters: string[]) => {
+      await say(texts.find);
+      for (const filter of filters) await press(data(filter));
+      await press(data(texts.searchText));
+    };
+    const sentTitle = () => telegram.sent.at(-1)!.text!.split('\n')[0];
+
+    it('shows the clubs with this text, and goes on with Next', async () => {
+      await addClub('Mafia night');
+      await addClub('Chess');
+      await addClub('Big mafia', { startsAt: new Date(Date.now() + 2 * DAY) });
+
+      await ask();
+      expect(shown()).toBe(texts.askSearch);
+      await say('  MAFIA ');
+
+      expect(sentTitle()).toBe('Mafia night');
+      expect(labels()).toEqual([texts.apply, texts.share, texts.next, texts.changeFilter]);
+      await press(data(texts.next));
+      expect(title()).toBe('Big mafia');
+      expect(labels()).not.toContain(texts.next);
+      expect(await redis.exists('telegram:session:42')).toBe(0);
+    });
+
+    it('works together with the filters, in both orders', async () => {
+      await addClub('Mafia in a cafe', { place: 'Cafe' });
+      await addClub('Mafia online', { startsAt: new Date(Date.now() + 2 * DAY) });
+
+      await ask('Online');
+      await say('mafia');
+      expect(sentTitle()).toBe('Mafia online');
+      expect(labels()).not.toContain(texts.next);
+
+      await press(data(texts.changeFilter));
+      expect(shown()).toBe(`${texts.chooseFilter}\n\nText: mafia`);
+      await press(data(on('Online')));
+      await press(data(texts.showClubs));
+      expect(await allTitles()).toEqual(['Mafia in a cafe', 'Mafia online']);
+    });
+
+    it('can change and remove the text', async () => {
+      await addClub('Zebra');
+      await ask();
+      await say('chess');
+      expect(telegram.sent.at(-1)!.text).toBe('No clubs match: “chess”.');
+
+      await press(data(texts.changeFilter));
+      await press(data(texts.searchText));
+      await say('zeb');
+      expect(sentTitle()).toBe('Zebra');
+
+      await press(data(texts.changeFilter));
+      await press(data(texts.clearText));
+      expect(shown()).toBe(texts.chooseFilter);
+      expect(labels()).not.toContain(texts.clearText);
+    });
+
+    it('goes back to the filters with Cancel, and then text is not a search any more', async () => {
+      await ask('Online');
+      await press(data(texts.cancel));
+      expect(labels()).toContain(on('Online'));
+
+      await say('mafia');
+      expect(telegram.sent.at(-1)!.text).toBe(texts.unknown);
+    });
+
+    it.each(['a', 'a'.repeat(51), ' \n '])('asks again after %j', async (text) => {
+      await addClub('Zebra');
+      await ask();
+      await say(text);
+      expect(telegram.sent.at(-1)!.text).toBe(`${texts.badSearch}\n\n${texts.askSearch}`);
+
+      await say('zebra');
+      expect(sentTitle()).toBe('Zebra');
+    });
+
+    it('asks again after a photo', async () => {
+      await ask();
+      const photo = textUpdate('x');
+      await send(app, { ...photo, message: { ...photo.message, text: undefined } }).expect(HttpStatus.OK);
+
+      expect(telegram.sent.at(-1)!.text).toBe(`${texts.onlyText}\n\n${texts.askSearch}`);
+    });
+
+    it.each([texts.myClubs, '/help'])('does not search for %s', async (button) => {
+      await ask();
+      await say(button);
+
+      expect(telegram.sent.at(-1)!.text).toBe(button === '/help' ? texts.help : texts.noMyClubs);
+    });
+
+    it('works again after Telegram failed', async () => {
+      await addClub('Zebra');
+      await ask();
+      const update = textUpdate('zebra');
+      telegram.answers = [{ status: 500 }];
+
+      await send(app, update).expect(HttpStatus.INTERNAL_SERVER_ERROR);
+      await send(second, update).expect(HttpStatus.OK);
+
+      expect(sentTitle()).toBe('Zebra');
+    });
   });
 
   it('goes forward past one page of the search, and back, on any server', async () => {
     const names = Array.from({ length: 23 }, (_, i) => `Club ${i + 1}`);
     for (const [i, name] of names.entries()) await addClub(name, { startsAt: new Date(Date.now() + DAY + i * HOUR) });
 
-    await find('All upcoming');
+    await find();
     expect(labels()).toEqual([texts.apply, texts.share, texts.next, texts.changeFilter]);
     expect(await allTitles()).toEqual(names);
     expect(labels()).toEqual([texts.apply, texts.share, texts.back, texts.changeFilter]);
@@ -148,7 +322,7 @@ describe('Telegram find clubs (e2e)', () => {
 
   it('shows the same club when Next is pressed twice', async () => {
     for (const [i, name] of ['A', 'B', 'C'].entries()) await addClub(name, { startsAt: new Date(Date.now() + DAY + i * HOUR) });
-    await find('All upcoming');
+    await find();
     const next = data(texts.next);
 
     await Promise.all([press(next), press(next, second)]);
@@ -159,7 +333,7 @@ describe('Telegram find clubs (e2e)', () => {
   it('shows fresh seats, and no Apply button on a full club', async () => {
     const id = await addClub('Zebra', { seatsTotal: 1 });
     await addClub('Next one', { startsAt: new Date(Date.now() + 2 * DAY) });
-    await find('All upcoming');
+    await find();
     expect(shown()).toContain('Free seats: 1 of 1');
 
     const user = await prisma.user.create({ data: { name: 'Quick' } });
@@ -174,7 +348,7 @@ describe('Telegram find clubs (e2e)', () => {
   it('says that a club was deleted or has started, and still goes on', async () => {
     const ids: string[] = [];
     for (const [i, name] of ['A', 'Deleted', 'Started', 'D'].entries()) ids.push(await addClub(name, { startsAt: new Date(Date.now() + DAY + i * HOUR) }));
-    await find('All upcoming');
+    await find();
     await prisma.club.delete({ where: { id: ids[1] } });
     await prisma.club.update({ where: { id: ids[2] }, data: { startsAt: new Date(Date.now() - HOUR) } });
 
@@ -188,9 +362,11 @@ describe('Telegram find clubs (e2e)', () => {
 
   it('refuses old and changed buttons', async () => {
     const id = await addClub('Zebra');
-    await find('All upcoming');
+    await find();
 
-    for (const wrong of ['find:nonsense', 'find:constructor', 'club:next:unknown', `club:back:${id}`, `club:delete:${id}`]) {
+    const menuId = (await redis.get('telegram:filters:42').then((saved) => JSON.parse(saved!))).id;
+
+    for (const wrong of ['find:all', `find:nonsense:${menuId}`, `find:on:${menuId}:constructor`, `find:on:${menuId}`, 'club:next:unknown', `club:back:${id}`, `club:delete:${id}`]) {
       await press(wrong);
       expect(lastAnswer()).toBe(texts.oldButton);
     }
@@ -202,7 +378,7 @@ describe('Telegram find clubs (e2e)', () => {
 
   it('says so when Next finds nothing new', async () => {
     const id = await addClub('Zebra');
-    await find('All upcoming');
+    await find();
 
     await press(`club:next:${id}`);
 
@@ -213,7 +389,7 @@ describe('Telegram find clubs (e2e)', () => {
   it('works again after Telegram failed', async () => {
     await addClub('Zebra');
     await say(texts.find);
-    const update = pressUpdate(data('All upcoming'));
+    const update = pressUpdate(data(texts.showClubs));
     telegram.answers = [{ status: 500 }];
 
     await send(app, update).expect(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -227,13 +403,13 @@ describe('Telegram find clubs (e2e)', () => {
 
     await say(texts.find);
     expect(telegram.sent[0].text).toBe(texts.startFirst);
-    await press('find:all');
+    await press('find:menu');
     expect(lastAnswer()).toBe(texts.startFirst);
   });
 
   it('shows names with HTML as they are', async () => {
     await addClub('<b>Zebra</b> & co');
-    await find('All upcoming');
+    await find();
 
     expect(title()).toBe('<b>Zebra</b> & co');
     expect(telegram.calls.every(({ body }) => !('parse_mode' in body))).toBe(true);
@@ -250,11 +426,11 @@ describe('Telegram find clubs (e2e)', () => {
       expect(added).toBeGreaterThan(20);
       await app.get(CacheService).invalidate('clubs');
 
-      for (const filter of ['All upcoming', 'This week', 'Online', 'English', 'Free seats', 'Speaking clubs', 'Games']) {
-        await find(filter);
+      for (const filters of [[], ...FILTERS.map((filter) => [filter])]) {
+        await find(...filters);
         const { length } = await allTitles();
         expect(length).toBeGreaterThan(1);
-        if (filter !== 'All upcoming') expect(length).toBeLessThan(added + 1);
+        if (filters.length) expect(length).toBeLessThan(added + 1);
       }
 
       run(['--remove']);

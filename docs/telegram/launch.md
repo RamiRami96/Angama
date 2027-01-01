@@ -17,8 +17,6 @@ The code of the app is in the Git tag `app-final`. The server no longer has the 
 
 | Feature of the app | How much it matters | Suggestion |
 | --- | --- | --- |
-| Text search | Medium: grows with the number of clubs | Later |
-| Several filters at once, such as online and English | Medium, the bot uses one at a time | Later |
 | Interests of a club | Low: they do not change the search | Leave out |
 | Profile photo | Low: the bot shows no photos | Leave out |
 | Notification list with unread marks | Low: the chat itself is the list | Leave out |
@@ -31,7 +29,8 @@ The code of the app is in the Git tag `app-final`. The server no longer has the 
 | Feature | App | Bot |
 | --- | --- | --- |
 | Sign up | Name, email, password, interests | `/start`, interests. No password |
-| Browse clubs, one filter | Yes | Find a club |
+| Browse clubs, several filters at once | Yes | Find a club |
+| Text search | Yes | Find a club, Search by text |
 | Club details | Yes | Yes |
 | Apply with a message | Yes | Yes, up to 500 characters |
 | Withdraw a request | Yes | Yes |
@@ -69,7 +68,9 @@ You need a bot from [@BotFather](https://t.me/BotFather) and two Telegram accoun
 - [ ] Host: Host a club again. The bot shows the club and starts no new one.
 
 **Apply**
-- [ ] Guest: Find a club, try two filters, Next and Back. Open the club and apply with a message that has an emoji and `<b>bold</b>`.
+- [ ] Guest: Find a club, choose two filters together, Show clubs, Next and Back.
+- [ ] Guest: Change filter, Search by text, type a part of the club's name. The club appears. Try it in Russian or Kazakh too.
+- [ ] Guest: open the club and apply with a message that has an emoji and `<b>bold</b>`.
 - [ ] Host: the message arrives with exactly this text.
 - [ ] Guest: withdraw. Host: press Approve. The bot says that the request no longer exists.
 - [ ] Guest: apply again. Host: My clubs, the club, Waiting requests, approve. Guest gets a message.

@@ -9,3 +9,5 @@ export const LANGUAGES = ['English', 'Russian', 'Kazakh'] as const;
 export const PLACE_MIN = 2;
 export const SEATS_MIN = 2;
 export const SEATS_MAX = 30;
+export const SEARCH_MIN = 2;
+export const SEARCH_MAX = 50;

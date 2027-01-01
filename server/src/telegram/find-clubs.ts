@@ -1,38 +1,54 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
+import { length } from 'class-validator';
 import { Composer, InlineKeyboard } from 'grammy';
 import type { InlineKeyboardButton } from 'grammy/types';
 import { CacheService } from '../cache/cache.service.js';
+import { SEARCH_MAX, SEARCH_MIN } from '../clubs/club-rules.js';
 import type { ClubFiltersDto } from '../clubs/dto/club-filters.dto.js';
 import { FindClubQuery } from '../clubs/queries/find-club.query.js';
 import { FindClubsQuery } from '../clubs/queries/find-clubs.query.js';
 import { Apply } from './apply.js';
-import { answerPress, botNameOf, changeMessage, type BotContext } from './context.js';
+import { answerPress, botNameOf, cleanLine, showMessage, type BotContext } from './context.js';
 import { formatClub } from './format-club.js';
+import { isMenuButton } from './menu.js';
 import { shareButton } from './share.js';
 import { TelegramUsers } from './telegram.users.js';
 import { texts } from './texts.js';
 
-const FILTERS = new Map<string, { label: string; filters: ClubFiltersDto }>([
-    ['all', { label: 'All upcoming', filters: {} }],
-    ['week', { label: 'This week', filters: { week: 'true' } }],
-    ['online', { label: 'Online', filters: { online: 'true' } }],
-    ['english', { label: 'English', filters: { language: 'English' } }],
-    ['seats', { label: 'Free seats', filters: { freeSeats: 'true' } }],
-    ['speaking', { label: 'Speaking clubs', filters: { type: 'speaking' } }],
-    ['game', { label: 'Games', filters: { type: 'game' } }],
-]);
+type Filter = keyof typeof texts.filters;
 
-const SEARCH_SECONDS = 24 * 60 * 60;
+const FILTERS: Record<Filter, ClubFiltersDto> = {
+    week: { week: 'true' },
+    online: { online: 'true' },
+    english: { language: 'English' },
+    seats: { freeSeats: 'true' },
+    speaking: { type: 'speaking' },
+    game: { type: 'game' },
+};
+
+const isFilter = (key: string): key is Filter => Object.hasOwn(FILTERS, key);
+const allFilters = Object.keys(FILTERS).filter(isFilter);
+
+const SEARCH_SECONDS = 24 * 60 * 60; // the privacy text names it
+
+type Choice = { chosen: Filter[]; text?: string };
+
+// The filter menu. Only the newest one of a chat works: an older one would show filters that are not chosen any more.
+type Menu = Choice & { id: number };
 
 // What the user has found so far. The search only goes forward, so this is how Back finds its way.
-type Search = { filter: string; clubIds: string[]; nextCursor: string | null };
+type Search = Choice & { clubIds: string[]; nextCursor: string | null };
 
+const menuKey = (chatId: number) => `telegram:filters:${chatId}`;
 const searchKey = (chatId: number) => `telegram:search:${chatId}`;
 
-const filterButtons = () => InlineKeyboard
-    .from([[...FILTERS].map(([key, { label }]) => InlineKeyboard.text(label, `find:${key}`))])
-    .toFlowed(2);
+// A club has one type, so "Games" replaces "Speaking clubs". The order stays the same, for the cache of the clubs.
+function change(chosen: Filter[], filter: Filter, on: boolean) {
+    const [field] = Object.keys(FILTERS[filter]);
+
+    return allFilters.filter((other) => other === filter ? on : chosen.includes(other) && !(on && Object.hasOwn(FILTERS[other], field)));
+}
 
 @Injectable()
 export class FindClubs {
@@ -50,34 +66,64 @@ export class FindClubs {
         chat.hears(texts.find, async (ctx) => {
             if (!await this.users.find(ctx.from.id)) return ctx.reply(texts.startFirst);
 
-            await ctx.reply(texts.chooseFilter, { reply_markup: filterButtons() });
+            await this.menu(ctx, { id: ctx.update.update_id, chosen: [] });
             ctx.session = undefined; // the user has left an unfinished request
         });
 
+        // Under a club: the filters that found it.
         chat.callbackQuery('find:menu', async (ctx) => {
-            await changeMessage(ctx, texts.chooseFilter, { reply_markup: filterButtons() });
+            if (!await this.users.find(ctx.from.id)) return answerPress(ctx, texts.startFirst);
+
+            const search = await this.cache.read<Search>(searchKey(ctx.chatId));
+
+            await this.menu(ctx, { id: ctx.update.update_id, chosen: search?.chosen ?? [], text: search?.text });
             await answerPress(ctx);
         });
 
-        chat.callbackQuery(/^find:(\w+)$/, async (ctx, next) => {
-            const filter = ctx.match[1];
+        // "on" and "off" and not "switch": pressing twice does the same as pressing once.
+        chat.callbackQuery(/^find:(on|off):(\d+):(\w+)$/, async (ctx, next) => {
+            const [, action, id, filter] = ctx.match;
+            const menu = await this.cache.read<Menu>(menuKey(ctx.chatId));
 
-            if (!FILTERS.has(filter)) return next();
+            if (menu?.id !== Number(id) || !isFilter(filter)) return next();
 
+            await this.menu(ctx, { ...menu, chosen: change(menu.chosen, filter, action === 'on') });
+            await answerPress(ctx);
+        });
+
+        chat.callbackQuery(/^find:(text|clear|back|show):(\d+)$/, async (ctx, next) => {
             const user = await this.users.find(ctx.from.id);
+            const menu = await this.cache.read<Menu>(menuKey(ctx.chatId));
 
-            if (!user) return answerPress(ctx, texts.startFirst);
+            if (!user || menu?.id !== Number(ctx.match[2])) return next();
 
-            const search = await this.more({ filter, clubIds: [], nextCursor: null }, user.id);
-
-            if (search.clubIds.length) {
-                await this.cache.save(searchKey(ctx.chatId), search, SEARCH_SECONDS);
-                await this.show(ctx, search, 0, user.id);
-            } else {
-                await changeMessage(ctx, texts.noClubs, { reply_markup: new InlineKeyboard().text(texts.changeFilter, 'find:menu') });
+            switch (ctx.match[1]) {
+                case 'text': await this.askText(ctx, menu); break;
+                case 'clear': await this.menu(ctx, { ...menu, text: undefined }); break;
+                case 'back': await this.menu(ctx, menu); break;
+                case 'show': await this.find(ctx, menu, user.id);
             }
 
             await answerPress(ctx);
+        });
+
+        chat.on('message', async (ctx, next) => {
+            const { text } = ctx.message;
+
+            if (ctx.session?.step !== 'search' || text?.startsWith('/') || isMenuButton(text)) return next();
+
+            const user = await this.users.find(ctx.from.id);
+            const menu = await this.cache.read<Menu>(menuKey(ctx.chatId));
+
+            if (!user || !menu) return next();
+            if (!text) return this.askText(ctx, menu, texts.onlyText);
+
+            const wanted = cleanLine(text);
+
+            if (!length(wanted, SEARCH_MIN, SEARCH_MAX)) return this.askText(ctx, menu, texts.badSearch);
+
+            await this.find(ctx, { ...menu, text: wanted }, user.id);
+            ctx.session = undefined;
         });
 
         // The button names the club it belongs to, so pressing it twice opens the same club twice.
@@ -103,11 +149,49 @@ export class FindClubs {
         return composer;
     }
 
-    private async more({ filter, clubIds, nextCursor }: Search, userId: string): Promise<Search> {
-        const filters = Object.assign({}, FILTERS.get(filter)?.filters, nextCursor && { cursor: nextCursor });
+    private async menu(ctx: BotContext, menu: Menu) {
+        const { id, chosen, text } = menu;
+        const filters = allFilters.map((filter) => chosen.includes(filter)
+            ? InlineKeyboard.text(`✅ ${texts.filters[filter]}`, `find:off:${id}:${filter}`)
+            : InlineKeyboard.text(texts.filters[filter], `find:on:${id}:${filter}`));
+        const buttons = InlineKeyboard.from([filters]).toFlowed(2).row().text(texts.searchText, `find:text:${id}`);
+
+        if (text) buttons.text(texts.clearText, `find:clear:${id}`);
+
+        buttons.row().text(texts.showClubs, `find:show:${id}`);
+
+        await this.cache.save(menuKey(ctx.chatId!), menu, SEARCH_SECONDS);
+        await showMessage(ctx, text ? `${texts.chooseFilter}\n\n${texts.searchedText(text)}` : texts.chooseFilter, buttons);
+
+        if (ctx.session?.step === 'search') ctx.session = undefined;
+    }
+
+    private async askText(ctx: BotContext, { id }: Menu, problem?: string) {
+        await showMessage(ctx, problem ? `${problem}\n\n${texts.askSearch}` : texts.askSearch, new InlineKeyboard().text(texts.cancel, `find:back:${id}`));
+        ctx.session = { step: 'search' };
+    }
+
+    private async find(ctx: BotContext, { chosen, text }: Choice, userId: string) {
+        const search = await this.more({ chosen, text, clubIds: [], nextCursor: null }, userId);
+
+        await this.cache.save(searchKey(ctx.chatId!), search, SEARCH_SECONDS); // also with no clubs, for "Change filter"
+
+        if (search.clubIds.length) return this.show(ctx, search, 0, userId);
+
+        const names = [...chosen.map((filter) => texts.filters[filter]), ...(text ? [`“${text}”`] : [])];
+
+        await showMessage(ctx, texts.noClubs(names), new InlineKeyboard().text(texts.changeFilter, 'find:menu'));
+    }
+
+    private async more(search: Search, userId: string): Promise<Search> {
+        const filters: ClubFiltersDto = Object.assign({}, ...search.chosen.map((filter) => FILTERS[filter]));
+
+        if (search.text) filters.search = search.text;
+        if (search.nextCursor) filters.cursor = search.nextCursor;
+
         const page = await this.queries.execute(new FindClubsQuery(filters, userId));
 
-        return { filter, clubIds: [...clubIds, ...page.items.map(({ id }) => id)], nextCursor: page.nextCursor };
+        return { ...search, clubIds: [...search.clubIds, ...page.items.map(({ id }) => id)], nextCursor: page.nextCursor };
     }
 
     private async show(ctx: BotContext, { clubIds, nextCursor }: Search, position: number, userId: string) {
@@ -121,7 +205,7 @@ export class FindClubs {
 
         buttons.row().text(texts.changeFilter, 'find:menu');
 
-        await changeMessage(ctx, text, { reply_markup: buttons, link_preview_options: { is_disabled: true } });
+        await showMessage(ctx, text, buttons);
     }
 
     // Read again, not from the search: the club may have changed since then.

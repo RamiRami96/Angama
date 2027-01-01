@@ -1,4 +1,4 @@
-import { DESCRIPTION_MAX, DESCRIPTION_MIN, SEATS_MAX, SEATS_MIN, TITLE_MAX, TITLE_MIN } from '../clubs/club-rules.js';
+import { DESCRIPTION_MAX, DESCRIPTION_MIN, SEARCH_MAX, SEARCH_MIN, SEATS_MAX, SEATS_MIN, TITLE_MAX, TITLE_MIN } from '../clubs/club-rules.js';
 import { zoneName } from './parse-date.js';
 
 const privacyHint = 'Press /privacy to see what I save about you.';
@@ -15,13 +15,14 @@ export const texts = {
     welcome: (name: string) => `Nice to meet you, ${name}! Your account is ready.\n\nPress Find a club to see what is coming up.`,
     welcomeBack: (name: string) => `Welcome back, ${name}!\n\nPress Find a club to see what is coming up.`,
     startFirst: 'Press /start first.',
-    help: 'Find a club - see upcoming clubs\nHost a club - create your own club\nMy clubs - your clubs and requests\nProfile - your name, city and interests\n/start - begin\n/cancel - stop the current question\n/privacy - what I save about you\n/help - show this list',
+    help: 'Find a club - filter and search upcoming clubs\nHost a club - create your own club\nMy clubs - your clubs and requests\nProfile - your name, city and interests\n/start - begin\n/cancel - stop the current question\n/privacy - what I save about you\n/help - show this list',
     // Must stay true: change it together with what the bot saves, shows or deletes.
     privacy: (): string => [
         'What I save',
         '• Your Telegram ID, so that I know you and can write to you',
         '• Your name, city and interests',
         '• The club you host, your requests, and what you write to organizers',
+        '• What you search for, for one day',
         'I do not save your phone number or your Telegram username.',
         '',
         'Who sees it',
@@ -39,11 +40,18 @@ export const texts = {
     ].join('\n'),
 
     find: 'Find a club',
-    chooseFilter: 'Which clubs do you want to see?',
+    chooseFilter: 'Which clubs do you want to see? Choose as many filters as you like, or none.',
     changeFilter: 'Change filter',
+    filters: { week: 'This week', online: 'Online', english: 'English', seats: 'Free seats', speaking: 'Speaking clubs', game: 'Games' },
+    showClubs: 'Show clubs',
+    searchText: 'Search by text',
+    clearText: 'Clear the text',
+    searchedText: (text: string) => `Text: ${text}`,
+    askSearch: 'What are you looking for? Type a part of the name, the place or the organizer, or a word from the description.',
+    badSearch: `The text must have ${SEARCH_MIN} to ${SEARCH_MAX} characters.`,
     back: '← Back',
     next: 'Next →',
-    noClubs: 'No clubs match this filter.',
+    noClubs: (filters: string[]) => filters.length ? `No clubs match: ${filters.join(', ')}.` : 'There are no upcoming clubs yet.',
     lastClub: 'That was the last club',
     share: 'Share',
     clubDeleted: 'The organizer deleted this club.',

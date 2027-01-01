@@ -192,7 +192,7 @@ describe('Telegram webhook (e2e)', () => {
       await send(second, textUpdate('/start', 42)).expect(HttpStatus.OK);
       expect(telegram.sent).toEqual([expect.objectContaining({ chat_id: 42, text: texts.tooMany })]);
 
-      await send(app, pressUpdate('find:all', 42)).expect(HttpStatus.OK);
+      await send(app, pressUpdate('find:menu', 42)).expect(HttpStatus.OK);
       expect(telegram.bodies('answerCallbackQuery')).toEqual([expect.objectContaining({ text: texts.tooMany })]);
       expect(telegram.calls).toHaveLength(2);
       expect(await limited()).toBe(before + 3);
