@@ -64,7 +64,7 @@ describe('Telegram start and account (e2e)', () => {
 
       const [user, ...others] = await users();
       expect(others).toEqual([]);
-      expect(user).toMatchObject({ name: 'Dana', telegramId: 42n, telegramChatId: 42n, email: null });
+      expect(user).toMatchObject({ name: 'Dana', telegramId: 42n, telegramChatId: 42n });
       expect(user.interests.map(({ name }) => name)).toEqual(['English', 'Mafia']);
       expect(lastText()).toBe(texts.welcome('Dana'));
       expect(telegram.bodies('editMessageText').at(-1)).toMatchObject({ text: texts.interestsSaved(['English', 'Mafia']) });

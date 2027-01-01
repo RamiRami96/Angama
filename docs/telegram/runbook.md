@@ -10,6 +10,7 @@ The settings are in `server/.env`. After a change, `docker compose restart` is *
 | Go back to an older version | [Roll back](#roll-back) |
 | Find out why the bot is silent | [The bot does not answer](#the-bot-does-not-answer) |
 | Know what an alert means | [Alerts](#alerts) |
+| Save or restore the database | [Back up the database](#back-up-the-database) |
 | Replace a leaked token | [Change the token](#change-the-token) |
 
 ## Turn the bot on
@@ -52,11 +53,51 @@ git checkout <older commit>
 docker compose up -d --build
 ```
 
-- **Leave the database as it is.** Older versions work with it, also those from before the bot. Their migration step has nothing to do.
+- **The oldest version that works with the database is `ded610d`.** The migration `remove_app_data` deleted the tables and columns of the app. In `ded610d` the nightly cleanup fails, everything else works.
+- **To go back further,** first [restore the backup](#back-up-the-database) from before that migration. Everything that happened after the backup is lost.
+
+The rest is only for versions before `ded610d`, with a restored backup:
+
 - **Before the login was removed (`d904e63` and older):** these versions do not start without `JWT_SECRET` in `.env`. They only need some long random text, so keep the line there.
 - **Before the bot (`dd1a509` and older):** the webhook answers 404. People who signed up in Telegram cannot log in to the app, because they have no password. Their clubs stay visible. Without the bot, people need the app, which is in the tag `app-final`.
 - **Before reminders (`b0ec7b0` and older):** reminders that were already queued fail 3 times and wait in `telegram.dead`. Other messages are still sent.
 - **Unfinished questions** are lost if the older version does not know them. The bot answers "Sorry, I do not understand that".
+
+## Back up the database
+
+Do this before every update that has a new folder in `prisma/migrations`. `docker compose up` runs new migrations by itself.
+
+1. Save the database to a file. It holds names, Telegram IDs and messages, so keep it private and not only on this computer.
+   ```bash
+   docker compose exec -T db pg_dump -U angama -Fc angama > angama.dump
+   ```
+2. Test it: restore it into a second database and compare the numbers.
+   ```bash
+   docker compose exec db createdb -U angama angama_check
+   docker compose exec -T db pg_restore -U angama -d angama_check --exit-on-error < angama.dump
+   for name in angama angama_check; do
+     docker compose exec db psql -U angama -d $name -c 'SELECT (SELECT count(*) FROM "User") AS users, (SELECT count(*) FROM "Club") AS clubs, (SELECT count(*) FROM "Application") AS requests'
+   done
+   docker compose exec db dropdb -U angama angama_check
+   ```
+
+If a migration stops with an error, it changes nothing, but the next start refuses to go on (`P3009`). Remove the reason, for example `lock timeout` means that something else held a table for over 5 seconds. Then allow it again with the name from the error:
+
+```bash
+docker compose run --rm migrate pnpm exec prisma migrate resolve --rolled-back <migration> --config prisma7.config.ts
+docker compose up -d --build
+```
+
+To go back to the backup, **everything after it is lost**. The broken database is kept as `angama_old`:
+
+```bash
+docker compose stop nginx server worker
+docker compose exec db psql -U angama -d postgres -c 'ALTER DATABASE angama RENAME TO angama_old'
+docker compose exec db createdb -U angama angama
+docker compose exec -T db pg_restore -U angama -d angama --exit-on-error < angama.dump
+git checkout <the version from the time of the backup>
+docker compose up -d --build
+```
 
 ## Check the webhook
 

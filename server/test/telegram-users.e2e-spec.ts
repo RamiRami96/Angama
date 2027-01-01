@@ -23,13 +23,13 @@ describe('Telegram users (e2e)', () => {
   const row = (id: string) => prisma.user.findUniqueOrThrow({ where: { id } });
 
   describe('create and find', () => {
-    it('creates a user without email and password, and finds them again', async () => {
+    it('creates a user, and finds them again', async () => {
       const created = await users.create(dana);
 
       expect(created).toEqual({ id: expect.any(String), name: 'Dana' });
       expect(await users.find(BIG_ID)).toEqual(created);
       expect(await row(created.id)).toMatchObject({
-        telegramId: BigInt(BIG_ID), telegramChatId: BigInt(BIG_ID), telegramBlockedAt: null, email: null, passwordHash: null,
+        telegramId: BigInt(BIG_ID), telegramChatId: BigInt(BIG_ID), telegramBlockedAt: null,
       });
     });
 
@@ -80,7 +80,7 @@ describe('Telegram users (e2e)', () => {
       expect(await row(id)).toMatchObject({ telegramChatId: BigInt(BIG_ID + 1), telegramBlockedAt: null });
     });
 
-    it('creates different users for different Telegram IDs, although none has an email', async () => {
+    it('creates different users for different Telegram IDs', async () => {
       await users.create(dana);
       await users.create({ telegramId: BIG_ID + 1, chatId: BIG_ID + 1, name: 'Mira', interestIds: [1] });
 

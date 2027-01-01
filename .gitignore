@@ -36,6 +36,9 @@ pnpm-debug.log*
 coverage/
 .nyc_output/
 
+# database backups: they hold personal data
+*.dump
+
 # temp
 .temp
 .tmp

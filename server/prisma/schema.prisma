@@ -24,26 +24,18 @@ enum ClubType {
 }
 
 model User {
-  id              String         @id @default(uuid())
-  name            String
-  email           String?        @unique
-  passwordHash    String?
-  city            String         @default("")
-  avatarUrl       String?
-  emailVerifiedAt DateTime?
-  createdAt       DateTime       @default(now())
+  id        String   @id @default(uuid())
+  name      String
+  city      String   @default("")
+  createdAt DateTime @default(now())
 
   telegramId        BigInt?   @unique
   telegramChatId    BigInt?
   telegramBlockedAt DateTime? // the user blocked the bot, so it cannot write to them
 
-  interests       Interest[]
-  hostedClub      Club?
-  applications    Application[]
-  refreshTokens   RefreshToken[]
-  emailTokens     EmailToken[]
-  notifications   Notification[]
-  pushTokens      PushToken[]
+  interests    Interest[]
+  hostedClub   Club?
+  applications Application[]
 }
 
 model Club {
@@ -95,36 +87,6 @@ model Interest {
   clubs Club[]
 }
 
-model RefreshToken {
-  id        String    @id @default(uuid())
-  userId    String
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tokenHash String    @unique
-  expiresAt DateTime
-  revokedAt DateTime?
-  createdAt DateTime  @default(now())
-
-  @@index([userId])
-}
-
-enum EmailTokenType {
-  verify_email
-  reset_password
-}
-
-model EmailToken {
-  id        String         @id @default(uuid())
-  userId    String
-  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  type      EmailTokenType
-  tokenHash String         @unique
-  expiresAt DateTime
-  usedAt    DateTime?
-  createdAt DateTime       @default(now())
-
-  @@index([userId, type])
-}
-
 model Outbox {
   id          String    @id @default(uuid())
   queue       String
@@ -139,27 +101,4 @@ model ProcessedMessage {
   processedAt DateTime @default(now())
 
   @@index([processedAt])
-}
-
-// Partitioned by month of createdAt (see the notification_parts migrations)
-model Notification {
-  id        String    @default(uuid())
-  userId    String
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  type      String
-  data      Json
-  readAt    DateTime?
-  createdAt DateTime  @default(now())
-
-  @@id([id, createdAt])
-  @@index([userId, createdAt])
-}
-
-model PushToken {
-  token     String   @id
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
-
-  @@index([userId])
 }
