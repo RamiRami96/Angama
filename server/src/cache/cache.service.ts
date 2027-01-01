@@ -47,10 +47,6 @@ export class CacheService implements OnApplicationShutdown {
             .exec().catch(() => undefined);
     }
 
-    async markChanged(key: string) {
-        await this.redis.set(`changed:${key}`, 1, 'EX', CHANGED_SECONDS).catch(() => undefined);
-    }
-
     async changedRecently(key: string) {
         return this.redis.exists(`changed:${key}`).then((count) => count > 0, () => true); // no Redis: we cannot know
     }

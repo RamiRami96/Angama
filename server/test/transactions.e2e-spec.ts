@@ -1,4 +1,5 @@
 import { INestApplication, NotFoundException } from '@nestjs/common';
+import { MeService } from '../src/me/me.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { TelegramMessages } from '../src/telegram/telegram.messages.js';
 import { addClub, addUser, answer, applyTo, deleteClub } from './actions.js';
@@ -75,25 +76,35 @@ describe('Transactions (e2e)', () => {
     expect(await prisma.club.count()).toBe(0);
   });
 
-  it('tries the review again when it met a deadlock with a guest who deletes the account', async () => {
-    const { id } = await applyTo(app, guest, await addClub(app, host));
+  it('tries the review again when it met a deadlock', async () => {
+    const { id, clubId } = await applyTo(app, guest, await addClub(app, host));
     const transactions = vi.spyOn(prisma, '$transaction');
 
     const [result] = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${guest} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "Application" WHERE id = ${id} FOR UPDATE`;
       transactions.mockClear();
 
-      // Holds the application and waits for the user, because of the foreign key of the notification...
+      // Holds the club and waits for the request...
       const reviewing = Promise.allSettled([answer(app, host, id, 'approved')]);
       await new Promise((resolve) => setTimeout(resolve, 300));
 
-      // ...while this holds the user and waits for the application.
-      await tx.$executeRaw`DELETE FROM "User" WHERE id = ${guest}`;
+      // ...while this holds the request and waits for the club.
+      await tx.$queryRaw`SELECT id FROM "Club" WHERE id = ${clubId} FOR UPDATE`;
 
       return { reviewing };
     }).then(({ reviewing }) => reviewing);
 
-    expect(result).toMatchObject({ status: 'rejected', reason: expect.any(NotFoundException) });
+    expect(result).toMatchObject({ status: 'fulfilled', value: { status: 'approved' } });
     expect(transactions).toHaveBeenCalledTimes(2);
+  });
+
+  it('only says "not found" when the guest deletes the account at the same moment', async () => {
+    const { id } = await applyTo(app, guest, await addClub(app, host));
+
+    const [reviewed, deleted] = await Promise.allSettled([answer(app, host, id, 'approved'), app.get(MeService).delete(guest)]);
+
+    expect(deleted.status).toBe('fulfilled');
+    if (reviewed.status === 'rejected') expect(reviewed.reason).toBeInstanceOf(NotFoundException);
+    expect(await prisma.application.count()).toBe(0);
   });
 });

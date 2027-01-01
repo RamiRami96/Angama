@@ -36,7 +36,7 @@ tests:
       - { series: 'telegram_messages_total{result="refused"}', values: '0+5x30' }
       - { series: 'rabbitmq_detailed_queue_messages_ready{queue="telegram"}', values: '500x30' }
     alert_rule_test:
-      - { eval_time: 20m, alertname: WorkerDown, exp_alerts: [{ exp_annotations: { summary: 'No worker answers Prometheus, so pushes and bot messages wait' } }] }
+      - { eval_time: 20m, alertname: WorkerDown, exp_alerts: [{ exp_annotations: { summary: 'No worker answers Prometheus, so bot messages wait' } }] }
       - { eval_time: 20m, alertname: BotUpdatesFail, exp_alerts: [{ exp_annotations: { summary: 'More than 5% of Telegram updates fail, look for "failed" in the server logs' } }] }
       - { eval_time: 20m, alertname: BotSlow, exp_alerts: [{ exp_annotations: { summary: '95% of Telegram updates take longer than 3 seconds' } }] }
       - { eval_time: 20m, alertname: BotMessagesFail, exp_alerts: [{ exp_annotations: { summary: 'More than 10% of bot messages are not delivered, look at the worker logs' } }] }

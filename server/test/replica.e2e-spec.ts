@@ -1,10 +1,9 @@
 import { INestApplication } from '@nestjs/common';
 import { Client } from 'pg';
-import { MeService } from '../src/me/me.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { ReadService } from '../src/prisma/read.service.js';
 import { ReplicaService } from '../src/prisma/replica.service.js';
-import { addClub, addUser, applyTo, findClubs } from './actions.js';
+import { addClub, addUser, findClubs } from './actions.js';
 import { closeTestApp, createTestApp, resetDb } from './helpers.js';
 
 it('answers from the primary when the replica is down', async () => {
@@ -60,27 +59,6 @@ describe.skipIf(!process.env.TEST_REPLICA_URL)('Read replica (e2e)', () => {
     await findClubs(app, user);
 
     expect(onReplica).toHaveBeenCalled();
-  });
-
-  it('reads notifications from the replica', async () => {
-    const user = await addUser(app);
-    await caughtUp();
-    onReplica.mockClear();
-
-    await app.get(MeService).findNotifications(user);
-
-    expect(onReplica).toHaveBeenCalled();
-  });
-
-  it('shows notifications as read right after the user reads them, while the replica stands still', async () => {
-    const [host, guest] = [await addUser(app), await addUser(app)];
-    await applyTo(app, guest, await addClub(app, host));
-    await caughtUp();
-    await admin.query('SELECT pg_wal_replay_pause()');
-
-    await app.get(MeService).readNotifications(host);
-
-    expect(await app.get(MeService).findNotifications(host)).toMatchObject({ unread: 0, items: [{ read: true }] });
   });
 
   it('does not let another user fill the shared club list with old data', async () => {

@@ -1,8 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { ReadService } from '../prisma/read.service.js';
-import { ApplicationRow, MeRow, NotificationRow } from './me.model.js';
+import { ApplicationRow, MeRow } from './me.model.js';
 import { DeleteClubCommand } from '../clubs/commands/delete-club.command.js';
 import { retryOnConflict } from '../prisma/retry.js';
 import { CacheService, CLUBS_CACHE } from '../cache/cache.service.js';
@@ -13,7 +12,6 @@ export class MeService {
     constructor(
         private readonly prisma: PrismaService,
         private readonly cache: CacheService,
-        private readonly reads: ReadService,
         private readonly commands: CommandBus,
     ) {}
 
@@ -81,32 +79,6 @@ export class MeService {
         if (!deleted[0]) throw new UnauthorizedException('Log in first');
 
         await this.cache.invalidate(CLUBS_CACHE);
-    }
-
-    async findNotifications(userId: string) {
-        const [items, counted] = await this.reads.read(userId, (db) => Promise.all([
-            db.$queryRaw<NotificationRow[]>`
-                SELECT id, type, data, "readAt" IS NOT NULL AS read, "createdAt"
-                FROM "Notification"
-                WHERE "userId" = ${userId}
-                ORDER BY "createdAt" DESC
-                LIMIT 50
-            `,
-            db.$queryRaw<{ unread: number }[]>`
-                SELECT COUNT(*)::int AS unread FROM "Notification"
-                WHERE "userId" = ${userId} AND "readAt" IS NULL
-            `,
-        ]));
-
-        return { items, unread: counted[0].unread };
-    }
-
-    async readNotifications(userId: string): Promise<void> {
-        await this.prisma.$executeRaw`
-            UPDATE "Notification" SET "readAt" = (NOW() AT TIME ZONE 'UTC')
-            WHERE "userId" = ${userId} AND "readAt" IS NULL
-        `
-        await this.cache.markChanged(userId);
     }
 
     async findAllApplications(userId: string) {

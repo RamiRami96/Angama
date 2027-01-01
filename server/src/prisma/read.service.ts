@@ -31,7 +31,7 @@ export class ReadService implements OnModuleInit, OnApplicationShutdown {
         clearInterval(this.timer);
     }
 
-    // key: what the answer depends on, a user id or a cache group. If it changed a moment ago, the primary answers.
+    // key: the cache group that the answer depends on. If it changed a moment ago, the primary answers.
     async read<T>(key: string, work: (db: PrismaService) => Promise<T>): Promise<T> {
         if (!this.usable || await this.cache.changedRecently(key)) return work(this.primary);
 

@@ -20,6 +20,7 @@ describe('Telegram apply to a club (e2e)', () => {
 
   beforeAll(async () => {
     turnBotOn(await telegram.start());
+    vi.stubEnv('RABBITMQ_URL', ''); // the server sends the messages itself
     app = await createTestApp();
     second = await createTestApp();
     prisma = app.get(PrismaService);
@@ -89,7 +90,6 @@ describe('Telegram apply to a club (e2e)', () => {
       expect(await requests()).toEqual([expect.objectContaining({ clubId, status: 'pending', message: 'Hi, I am <b>new</b>' })]);
       expect(lastMessage()).toBe(texts.requestSent('Zebra'));
       expect(labels()).toEqual([texts.withdraw]);
-      expect(await prisma.notification.count({ where: { type: 'request_received' } })).toBe(1);
     });
 
     it('can be sent without a message', async () => {
@@ -131,7 +131,9 @@ describe('Telegram apply to a club (e2e)', () => {
   });
 
   describe('repeated and failed updates', () => {
-    it('creates one request when Send is pressed twice, on two servers', async () => {
+    it('creates one request, and tells the host once, when Send is pressed twice, on two servers', async () => {
+      await prisma.club.update({ where: { id: clubId }, data: { host: { update: { telegramId: 41, telegramChatId: 41 } } } });
+      const sentTo = (chatId: number) => telegram.calls.filter(({ method, body }) => method !== 'answerCallbackQuery' && body.chat_id === chatId).map(({ body }) => body.text);
       await askToJoin();
       await say('Hello!');
       const button = data(texts.send);
@@ -139,8 +141,10 @@ describe('Telegram apply to a club (e2e)', () => {
       await Promise.all([press(button), press(button, second)]);
 
       expect(await requests()).toHaveLength(1);
-      expect(await prisma.notification.count()).toBe(1);
-      expect(lastMessage()).toBe(texts.requestSent('Zebra'));
+      expect(sentTo(42).at(-1)).toBe(texts.requestSent('Zebra'));
+      await vi.waitFor(() => expect(sentTo(41)).toHaveLength(1));
+      await new Promise((resolve) => setTimeout(resolve, 200)); // time for a wrong second message
+      expect(sentTo(41)).toEqual([expect.stringContaining('Message: Hello!')]);
     });
 
     it('shows the request, not an error, when Telegram failed after it was saved', async () => {

@@ -1,7 +1,6 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { CacheService } from '../../cache/cache.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
-import type { PushService } from '../../push/push.service.js';
 import type { TelegramMessages } from '../../telegram/telegram.messages.js';
 import { ReviewRequestCommand } from './review-request.command.js';
 import { ReviewRequestHandler } from './review-request.handler.js';
@@ -9,7 +8,6 @@ import { ReviewRequestHandler } from './review-request.handler.js';
 describe('ReviewRequestHandler', () => {
   const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
   const cache = { remember: vi.fn(), invalidate: vi.fn() };
-  const push = { queue: vi.fn(), sendNow: vi.fn() };
   const messages = { queue: vi.fn(), sendNow: vi.fn() };
   let handler: ReviewRequestHandler;
 
@@ -18,7 +16,7 @@ describe('ReviewRequestHandler', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     prisma.$transaction.mockImplementation(async (callback) => callback(prisma));
-    handler = new ReviewRequestHandler(prisma as unknown as PrismaService, cache as unknown as CacheService, push as unknown as PushService, messages as unknown as TelegramMessages);
+    handler = new ReviewRequestHandler(prisma as unknown as PrismaService, cache as unknown as CacheService, messages as unknown as TelegramMessages);
   });
 
   describe('execute', () => {
@@ -68,34 +66,34 @@ describe('ReviewRequestHandler', () => {
 
       await expect(handler.execute(new ReviewRequestCommand('a1', 'host', 'approved'))).resolves.toEqual(updated);
       expect(valuesOf(1)).toEqual(['c1']);
-      expect(valuesOf(2)).toEqual(['approved', 'a1', 'request_approved', 'Chess']);
+      expect(valuesOf(2)).toEqual(['approved', 'a1']);
     });
 
-    it('sends the guest a push with the answer and the club title', async () => {
+    it('sends the guest a message with the answer and the club title', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([pending]).mockResolvedValueOnce([{ taken: 0 }]).mockResolvedValueOnce([{ id: 'a1', userId: 'guest' }]);
 
       await handler.execute(new ReviewRequestCommand('a1', 'host', 'approved'));
 
-      expect(push.queue).toHaveBeenCalledWith({ userId: 'guest', title: 'You are in', body: 'Chess' }, prisma);
-      expect(push.sendNow).toHaveBeenCalledWith({ userId: 'guest', title: 'You are in', body: 'Chess' });
+      expect(messages.queue).toHaveBeenCalledWith({ userId: 'guest', type: 'request_approved', clubTitle: 'Chess' }, prisma);
+      expect(messages.sendNow).toHaveBeenCalledWith({ userId: 'guest', type: 'request_approved', clubTitle: 'Chess' });
     });
 
-    it('sends a "declined" push when the host declines', async () => {
+    it('sends a "declined" message when the host declines', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([pending]).mockResolvedValueOnce([{ id: 'a1', userId: 'guest' }]);
 
       await handler.execute(new ReviewRequestCommand('a1', 'host', 'declined'));
 
-      expect(push.queue).toHaveBeenCalledWith({ userId: 'guest', title: 'Request declined', body: 'Chess' }, prisma);
-      expect(push.sendNow).toHaveBeenCalledWith({ userId: 'guest', title: 'Request declined', body: 'Chess' });
+      expect(messages.queue).toHaveBeenCalledWith({ userId: 'guest', type: 'request_declined', clubTitle: 'Chess' }, prisma);
+      expect(messages.sendNow).toHaveBeenCalledWith({ userId: 'guest', type: 'request_declined', clubTitle: 'Chess' });
     });
 
-    it('sends no push when the command is refused', async () => {
+    it('sends no message when the command is refused', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([{ ...pending, status: 'approved' }]);
 
       await expect(handler.execute(new ReviewRequestCommand('a1', 'host', 'declined'))).rejects.toThrow();
 
-      expect(push.queue).not.toHaveBeenCalled();
-      expect(push.sendNow).not.toHaveBeenCalled();
+      expect(messages.queue).not.toHaveBeenCalled();
+      expect(messages.sendNow).not.toHaveBeenCalled();
     });
 
     it('invalidates the club list after a request is approved, because a seat is taken', async () => {

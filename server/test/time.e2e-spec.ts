@@ -1,5 +1,4 @@
 import { INestApplication } from '@nestjs/common';
-import { MeService } from '../src/me/me.service.js';
 import { addClub, addUser, answer, applyTo } from './actions.js';
 import { closeTestApp, createTestApp, resetDb } from './helpers.js';
 
@@ -25,13 +24,5 @@ describe('Saved times (e2e)', () => {
 
     expect(secondsAgo(application.appliedAt)).toBeLessThan(60);
     expect(secondsAgo(answered.reviewedAt)).toBeLessThan(60);
-  });
-
-  it('are the real time for a notification', async () => {
-    await applyTo(app, guest, await addClub(app, host));
-
-    const { items } = await app.get(MeService).findNotifications(host);
-
-    expect(secondsAgo(items[0].createdAt)).toBeLessThan(60);
   });
 });

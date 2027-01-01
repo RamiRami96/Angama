@@ -9,7 +9,6 @@ const userIsGone = () => new UnauthorizedException('Log in first');
 const ERRORS = new Map<string, () => HttpException>([
     ['Club_hostId_fkey', userIsGone],
     ['Application_userId_fkey', userIsGone],
-    ['PushToken_userId_fkey', userIsGone],
 ]);
 
 export function constraintError(error: unknown): HttpException | undefined {

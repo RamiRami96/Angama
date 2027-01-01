@@ -6,7 +6,7 @@ const violation = (index: string) => Object.assign(new Error('violates constrain
 });
 
 describe('constraintError', () => {
-  it.each(['Club_hostId_fkey', 'Application_userId_fkey', 'PushToken_userId_fkey'])('answers 401 when the user is gone (%s)', (index) => {
+  it.each(['Club_hostId_fkey', 'Application_userId_fkey'])('answers 401 when the user is gone (%s)', (index) => {
     expect(constraintError(violation(index))?.getStatus()).toBe(401);
   });
 

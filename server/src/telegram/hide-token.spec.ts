@@ -12,7 +12,7 @@ describe('hideBotToken', () => {
   });
 
   it('leaves other addresses alone', () => {
-    expect(hideBotToken({ protocol: 'https:', hostname: 'exp.host', path: '/--/api/v2/push/send' })).toEqual({});
+    expect(hideBotToken({ protocol: 'https:', hostname: 'example.com', path: '/some/path' })).toEqual({});
     expect(hideBotToken({})).toEqual({});
   });
 });

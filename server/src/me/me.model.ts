@@ -13,11 +13,3 @@ export type ApplicationRow = ClubRow & {
     status: string;
     message: string;
 }
-
-export type NotificationRow = {
-    id: string;
-    type: string;
-    data: { requestId: string; clubId: string; clubTitle: string };
-    read: boolean;
-    createdAt: Date;
-}
