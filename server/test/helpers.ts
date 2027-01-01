@@ -12,7 +12,7 @@ export async function createTestApp(): Promise<INestApplication> {
 
   setupApp(app);
 
-  await app.listen(0);
+  await app.listen(0, '127.0.0.1'); // without the address, macOS can share the port with another program, which then answers
   return app;
 }
 

@@ -128,8 +128,8 @@ services:
       - ./backups:/backups
     entrypoint: ['sh', '/backup.sh']
     depends_on:
-      db:
-        condition: service_healthy
+      migrate: # before it a new database has no tables, and the first backup would be empty
+        condition: service_completed_successfully
 
   # Only from this computer: it has no password
   prometheus:
@@ -175,6 +175,8 @@ services:
   server:
     build: .
     restart: unless-stopped
+    init: true # without it, the server does not end by itself and Docker kills it
+    stop_grace_period: 15s # longer than the 8 seconds that it waits for open requests
     deploy:
       replicas: 3
     env_file: .env
