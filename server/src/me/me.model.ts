@@ -3,13 +3,9 @@ import { ClubRow } from "../clubs/clubs.model.js";
 export type MeRow = {
     id: string;
     name: string;
-    email: string | null;
     city: string;
-    avatarUrl: string | null;
     interests: string[];
     hostedClubId: string | null;
-    role: string;
-    emailVerified: boolean;
 }
 
 export type ApplicationRow = ClubRow & {
@@ -24,10 +20,4 @@ export type NotificationRow = {
     data: { requestId: string; clubId: string; clubTitle: string };
     read: boolean;
     createdAt: Date;
-}
-
-export type AvatarFile = {
-    buffer: Buffer;
-    mimetype: string;
-    size: number;
 }

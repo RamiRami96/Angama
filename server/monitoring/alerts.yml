@@ -47,14 +47,14 @@ groups:
         expr: max(outbox_oldest_unpublished_seconds) > 300
         for: 1m
         annotations:
-          summary: Mail, push or a bot message has waited over 5 minutes in the outbox, check that the worker and RabbitMQ run
+          summary: A push or a bot message has waited over 5 minutes in the outbox, check that the worker and RabbitMQ run
 
       # absent() also works when the worker is gone from Docker's DNS, then there is no up at all
       - alert: WorkerDown
         expr: absent(up{job="angama-worker"} == 1)
         for: 2m
         annotations:
-          summary: No worker answers Prometheus, so mail, push and bot messages wait
+          summary: No worker answers Prometheus, so pushes and bot messages wait
 
       - alert: BotUpdatesFail
         expr: sum(rate(telegram_update_duration_seconds_count{result="failed"}[5m])) / sum(rate(telegram_update_duration_seconds_count[5m])) > 0.05

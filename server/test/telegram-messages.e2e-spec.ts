@@ -51,7 +51,7 @@ describe('Messages from the bot (e2e, needs RabbitMQ on localhost:5672)', () => 
   };
 
   const deleteQueues = () => withChannel(async (channel) => {
-    for (const queue of [TELEGRAM_QUEUE, 'push', 'mail']) {
+    for (const queue of [TELEGRAM_QUEUE, 'push']) {
       for (const end of ['', '.retry.1', '.retry.2', '.dead']) await channel.deleteQueue(prefix + queue + end);
     }
   });

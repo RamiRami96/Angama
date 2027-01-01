@@ -1,13 +1,9 @@
-import { Body, Controller, HttpCode, HttpStatus, Post, UseGuards, VERSION_NEUTRAL } from '@nestjs/common';
-import { ApiExcludeController } from '@nestjs/swagger';
-import { SkipThrottle } from '@nestjs/throttler';
+import { Body, Controller, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
 import type { Update } from 'grammy/types';
 import { TelegramUpdates } from './telegram.updates.js';
 import { WebhookGuard } from './webhook.guard.js';
 
-@Controller({ path: 'telegram', version: VERSION_NEUTRAL })
-@ApiExcludeController()
-@SkipThrottle() // all updates come from a few addresses of Telegram, so a limit for one address would stop everybody
+@Controller('telegram')
 @UseGuards(WebhookGuard)
 export class TelegramController {
     constructor(private readonly updates: TelegramUpdates) {}

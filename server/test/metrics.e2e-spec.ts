@@ -13,7 +13,7 @@ describe('Metrics (e2e)', () => {
 
   const metrics = async () => (await request(app.getHttpServer()).get('/metrics').expect(HttpStatus.OK)).text;
 
-  it('serves Prometheus text with the Node default metrics, open and outside /v1', async () => {
+  it('serves Prometheus text with the Node default metrics', async () => {
     const res = await request(app.getHttpServer()).get('/metrics').expect(HttpStatus.OK);
 
     expect(res.headers['content-type']).toContain('text/plain');

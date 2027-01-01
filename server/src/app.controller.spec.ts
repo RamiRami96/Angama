@@ -1,5 +1,4 @@
 import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
 import { GracefulShutdown } from './common/graceful-shutdown.js';
 import type { PrismaService } from './prisma/prisma.service.js';
 
@@ -12,13 +11,7 @@ describe('AppController', () => {
     vi.resetAllMocks();
     prisma.$queryRaw.mockResolvedValue([]);
     shutdown = { shuttingDown: false };
-    appController = new AppController(new AppService(), prisma as unknown as PrismaService, shutdown as GracefulShutdown);
-  });
-
-  describe('root', () => {
-    it('should return "Hello World!"', () => {
-      expect(appController.getHello()).toBe('Hello World!');
-    });
+    appController = new AppController(prisma as unknown as PrismaService, shutdown as GracefulShutdown);
   });
 
   describe('metrics', () => {

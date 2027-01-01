@@ -2,7 +2,7 @@
 
 The bot has replaced the mobile app. This page compares them and lists what to check before the launch.
 
-The code of the app is in the Git tag `app-final`. To get it back: `git checkout app-final -- client`
+The code of the app is in the Git tag `app-final`. The server no longer has the login and the API that the app needs, so the app works only together with the server of that tag.
 
 ## Still open
 

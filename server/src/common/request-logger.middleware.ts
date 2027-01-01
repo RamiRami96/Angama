@@ -26,7 +26,7 @@ export class RequestLoggerMiddleware implements NestMiddleware {
             httpDuration.observe({ method: req.method, route: req.route?.path ?? 'unmatched', status: res.statusCode }, ns / 1e9);
 
             const path = req.originalUrl.split('?')[0];
-            const line = `${req.method} ${path} ${res.statusCode} ${ms}ms requestId=${requestId} userId=${req.userId ?? '-'}`;
+            const line = `${req.method} ${path} ${res.statusCode} ${ms}ms requestId=${requestId}`;
 
             if (res.statusCode >= HttpStatus.INTERNAL_SERVER_ERROR) {
                 this.logger.error(line);

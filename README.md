@@ -11,7 +11,6 @@ Needs Node 24, pnpm, PostgreSQL and Redis. Create `server/.env`:
 
 ```bash
 DATABASE_URL="postgresql://user:password@localhost:5432/angama?schema=public"
-JWT_SECRET="any long random text"
 ```
 
 ```bash
@@ -24,20 +23,14 @@ pnpm start:dev
 
 To talk to the bot on your computer, follow [local development](docs/telegram/local-development.md).
 
-API docs: http://localhost:3000/docs
-
-Or start everything in Docker (needs `JWT_SECRET` in `server/.env`): `docker compose up --build`
+Or start everything in Docker (needs the file `server/.env`, it may be empty): `docker compose up --build`
 
 ### Optional settings
 
 | Variable | Meaning |
 | --- | --- |
 | `REDIS_URL` | Default `redis://localhost:6379` |
-| `RABBITMQ_URL` | Send mails and pushes through a queue. Also run `pnpm build` and `pnpm start:worker` |
-| `SMTP_URL` | Mail server. Without it, mails are only written to the log |
-| `S3_BUCKET`, `S3_PUBLIC_URL` | Avatar storage. In production, required unless `SHARED_UPLOADS=true` |
-| `TRUST_PROXY` | Number of proxies in front of the server. Without it, all users behind a proxy share one rate limit |
-| `CORS_ORIGINS` | Web origins that may call the API, separated by commas |
+| `RABBITMQ_URL` | Send bot messages through a queue, and try again when one fails. Also run `pnpm build` and `pnpm start:worker` |
 | `SENTRY_DSN` | Send server errors to Sentry |
 | `TELEGRAM_BOT_ENABLED` | `true` turns the Telegram bot on. Off by default. See [local development](docs/telegram/local-development.md) and the [runbook](docs/telegram/runbook.md) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` | Required when the bot is on |

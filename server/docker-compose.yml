@@ -125,11 +125,7 @@ services:
       REDIS_URL: redis://redis:6379
       RABBITMQ_URL: amqp://angama:angama@rabbitmq:5672
       PORT: 3000
-      TRUST_PROXY: 1
       DATABASE_REPLICA_URL: ${DATABASE_REPLICA_URL:-}
-      SHARED_UPLOADS: 'true' # all servers use the uploads volume below
-    volumes:
-      - uploads:/app/uploads
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -156,5 +152,4 @@ services:
 volumes:
   pgdata:
   pgreplica:
-  uploads:
   grafana:

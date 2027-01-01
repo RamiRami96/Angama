@@ -3,7 +3,7 @@ import { QueueService } from '../dist/queue/queue.service.js';
 const queue = process.argv[2];
 
 if (!queue) {
-    console.error('Usage: pnpm replay <queue>   (for example: pnpm replay mail)');
+    console.error('Usage: pnpm replay <queue>   (for example: pnpm replay telegram)');
     process.exit(1);
 }
 

@@ -144,7 +144,7 @@ describe('Telegram approve and decline (e2e)', () => {
     await vi.waitFor(() => expect(toldTo(101)).toHaveLength(1));
   });
 
-  it('shows a decision that was made through the API', async () => {
+  it('shows a decision that was made in another place', async () => {
     const id = await applyAs(101, 'Dana');
     await app.get(CommandBus).execute(new ReviewRequestCommand(id, hostId, 'declined'));
 

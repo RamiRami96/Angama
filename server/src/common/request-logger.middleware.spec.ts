@@ -40,19 +40,12 @@ describe('RequestLoggerMiddleware', () => {
     expect(run({ 'x-request-id': 'a'.repeat(65) }).req.id).toHaveLength(36);
   });
 
-  it('logs a finished request with method, path, status, request id and user', () => {
+  it('logs a finished request with method, path, status and request id', () => {
     const { req, finish } = run();
-    req.userId = 'u1';
 
     finish(200);
 
-    expect(log).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^GET /clubs 200 \\d+ms requestId=${req.id} userId=u1$`)));
-  });
-
-  it('writes "-" when nobody is logged in', () => {
-    run().finish(401);
-
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('userId=-'));
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^GET /clubs 200 \\d+ms requestId=${req.id}$`)));
   });
 
   it('uses the log level that matches the status code', () => {

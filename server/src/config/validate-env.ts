@@ -1,4 +1,4 @@
-export function validateEnv(env: Record<string, unknown>, required = ['DATABASE_URL', 'JWT_SECRET']) {
+export function validateEnv(env: Record<string, unknown>, required = ['DATABASE_URL']) {
     const missing = required.filter((name) => !env[name]);
 
     if (missing.length) throw new Error(`Missing environment variables: ${missing.join(', ')}`);
@@ -15,19 +15,14 @@ function isTimeZone(zone: string) {
 }
 
 export function validateWorkerEnv(env: Record<string, unknown>) {
-    return validateEnv(env, ['DATABASE_URL', 'JWT_SECRET', ...(env.TELEGRAM_BOT_ENABLED === 'true' ? ['TELEGRAM_BOT_TOKEN'] : [])]);
+    return validateEnv(env, ['DATABASE_URL', ...(env.TELEGRAM_BOT_ENABLED === 'true' ? ['TELEGRAM_BOT_TOKEN'] : [])]);
 }
 
-// Avatars on a server's own disk are invisible to the other servers.
 export function validateApiEnv(env: Record<string, unknown>) {
-    const needsBucket = env.NODE_ENV === 'production' && env.SHARED_UPLOADS !== 'true';
-
     const botEnabled = env.TELEGRAM_BOT_ENABLED === 'true';
 
     validateEnv(env, [
         'DATABASE_URL',
-        'JWT_SECRET',
-        ...(needsBucket ? ['S3_BUCKET', 'S3_PUBLIC_URL'] : []),
         ...(botEnabled ? ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_WEBHOOK_SECRET'] : []),
     ]);
 

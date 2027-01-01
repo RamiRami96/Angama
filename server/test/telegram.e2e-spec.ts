@@ -142,17 +142,6 @@ describe('Telegram webhook (e2e)', () => {
     expect(telegram.sent).toEqual([]);
   });
 
-  it('is not held back by the limit for one IP address', async () => {
-    await resetRateLimits();
-    vi.stubEnv('THROTTLE_DISABLED', 'false');
-    const duplicate = startUpdate();
-
-    for (let i = 0; i < 105; i++) await send(app, duplicate).expect(HttpStatus.OK);
-
-    vi.stubEnv('THROTTLE_DISABLED', 'true');
-    await resetRateLimits();
-  });
-
   it('counts every update once, by its result', async () => {
     const count = async (result: string) =>
       (await telegramUpdates.get()).values.find(({ metricName, labels }) => metricName?.endsWith('_count') && labels.result === result)?.value ?? 0;

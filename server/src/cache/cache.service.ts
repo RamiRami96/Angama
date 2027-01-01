@@ -13,7 +13,6 @@ export class CacheService implements OnApplicationShutdown {
     private readonly logger = new Logger(CacheService.name);
 
     private readonly redis = new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379', { enableOfflineQueue: false });
-    private subscriber?: Redis;
 
     async remember<T>(group: string, key: string, ttlSeconds: number, load: () => Promise<T>): Promise<T> {
         let redisKey: string | null = null;
@@ -68,7 +67,7 @@ export class CacheService implements OnApplicationShutdown {
         return { count, msLeft };
     }
 
-    // All below, up to publish, throw when Redis does not work: their callers must not go on without an answer.
+    // All below throw when Redis does not work: their callers must not go on without an answer.
 
     // Returns a function that gives the lock back, or null if somebody else kept it for the whole waitMs.
     async lock(key: string, ttlMs: number, waitMs: number): Promise<(() => Promise<void>) | null> {
@@ -112,21 +111,7 @@ export class CacheService implements OnApplicationShutdown {
         await this.redis.del(key);
     }
 
-    publish(channel: string, message: string) {
-        return this.redis.publish(channel, message);
-    }
-
-    async subscribe(channel: string, onMessage: (message: string) => void) {
-        // null: keep waiting for Redis. By default the subscription is given up after 20 retries and never made again.
-        this.subscriber ??= new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379', { maxRetriesPerRequest: null });
-        this.subscriber.on('error', (error) => this.logger.warn(`Redis subscriber: ${error.message}`));
-        this.subscriber.on('message', (_channel, message) => onMessage(message));
-
-        await this.subscriber.subscribe(channel);
-    }
-
     onApplicationShutdown() {
         this.redis.disconnect();
-        this.subscriber?.disconnect();
     }
 }

@@ -1,6 +1,8 @@
-import { HttpStatus, INestApplication } from '@nestjs/common';
-import request from 'supertest';
-import { apply, authHeader, closeTestApp, createClub, createTestApp, registerUser, resetDb, review } from './helpers.js';
+import { INestApplication } from '@nestjs/common';
+import { AlreadyAppliedException } from '../src/applications/applications.errors.js';
+import { MeService } from '../src/me/me.service.js';
+import { addClub, addUser, answer, applyTo } from './actions.js';
+import { closeTestApp, createTestApp, resetDb } from './helpers.js';
 
 describe('Notifications (e2e)', () => {
   let app: INestApplication;
@@ -9,71 +11,63 @@ describe('Notifications (e2e)', () => {
   afterAll(() => closeTestApp(app));
   beforeEach(() => resetDb(app));
 
-  const notifications = async (token: string) =>
-    (await request(app.getHttpServer()).get('/v1/me/notifications').set(authHeader(token)).expect(HttpStatus.OK)).body as {
-      items: { type: string; read: boolean; data: { clubTitle: string; clubId: string; requestId: string } }[];
-      unread: number;
-    };
+  const notifications = (userId: string) => app.get(MeService).findNotifications(userId);
 
   it('tells the host about a new request, and only the host', async () => {
-    const host = await registerUser(app);
-    const guest = await registerUser(app);
-    const club = await createClub(app, host.token, { title: 'Chess night' });
+    const host = await addUser(app);
+    const guest = await addUser(app);
+    const club = await addClub(app, host, { title: 'Chess night' });
 
-    const application = (await apply(app, guest.token, club.id).expect(HttpStatus.CREATED)).body;
+    const application = await applyTo(app, guest, club);
 
-    const { items, unread } = await notifications(host.token);
+    const { items, unread } = await notifications(host);
     expect(unread).toBe(1);
     expect(items).toEqual([expect.objectContaining({
       type: 'request_received',
       read: false,
-      data: { requestId: application.id, clubId: club.id, clubTitle: 'Chess night' },
+      data: { requestId: application.id, clubId: club, clubTitle: 'Chess night' },
     })]);
-    expect((await notifications(guest.token)).items).toEqual([]);
+    expect((await notifications(guest)).items).toEqual([]);
   });
 
   it('tells the guest when the request is approved or declined', async () => {
-    const host = await registerUser(app);
-    const guest = await registerUser(app);
-    const other = await registerUser(app);
-    const club = await createClub(app, host.token);
-    const first = (await apply(app, guest.token, club.id).expect(HttpStatus.CREATED)).body;
-    const second = (await apply(app, other.token, club.id).expect(HttpStatus.CREATED)).body;
+    const host = await addUser(app);
+    const guest = await addUser(app);
+    const other = await addUser(app);
+    const club = await addClub(app, host);
+    const first = await applyTo(app, guest, club);
+    const second = await applyTo(app, other, club);
 
-    await review(app, host.token, first.id, 'approved').expect(HttpStatus.OK);
-    await review(app, host.token, second.id, 'declined').expect(HttpStatus.OK);
+    await answer(app, host, first.id, 'approved');
+    await answer(app, host, second.id, 'declined');
 
-    expect((await notifications(guest.token)).items.map((item) => item.type)).toEqual(['request_approved']);
-    expect((await notifications(other.token)).items.map((item) => item.type)).toEqual(['request_declined']);
+    expect((await notifications(guest)).items.map((item) => item.type)).toEqual(['request_approved']);
+    expect((await notifications(other)).items.map((item) => item.type)).toEqual(['request_declined']);
   });
 
   it('does not notify anyone when the application is refused', async () => {
-    const host = await registerUser(app);
-    const guest = await registerUser(app);
-    const club = await createClub(app, host.token);
-    await apply(app, guest.token, club.id).expect(HttpStatus.CREATED);
+    const host = await addUser(app);
+    const guest = await addUser(app);
+    const club = await addClub(app, host);
+    await applyTo(app, guest, club);
 
-    await apply(app, guest.token, club.id).expect(HttpStatus.CONFLICT);
+    await expect(applyTo(app, guest, club)).rejects.toThrow(AlreadyAppliedException);
 
-    expect((await notifications(host.token)).unread).toBe(1);
+    expect((await notifications(host)).unread).toBe(1);
   });
 
   it('marks everything as read for the caller only', async () => {
-    const host = await registerUser(app);
-    const guest = await registerUser(app);
-    const club = await createClub(app, host.token);
-    const application = (await apply(app, guest.token, club.id).expect(HttpStatus.CREATED)).body;
-    await review(app, host.token, application.id, 'approved').expect(HttpStatus.OK);
+    const host = await addUser(app);
+    const guest = await addUser(app);
+    const club = await addClub(app, host);
+    const application = await applyTo(app, guest, club);
+    await answer(app, host, application.id, 'approved');
 
-    await request(app.getHttpServer()).post('/v1/me/notifications/read').set(authHeader(host.token)).expect(HttpStatus.NO_CONTENT);
+    await app.get(MeService).readNotifications(host);
 
-    const mine = await notifications(host.token);
+    const mine = await notifications(host);
     expect(mine.unread).toBe(0);
     expect(mine.items.every((item) => item.read)).toBe(true);
-    expect((await notifications(guest.token)).unread).toBe(1);
-  });
-
-  it('needs a token', async () => {
-    await request(app.getHttpServer()).get('/v1/me/notifications').expect(HttpStatus.UNAUTHORIZED);
+    expect((await notifications(guest)).unread).toBe(1);
   });
 });

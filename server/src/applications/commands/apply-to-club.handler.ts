@@ -7,20 +7,17 @@ import { retryOnConflict } from '../../prisma/retry.js';
 import { PushService } from '../../push/push.service.js';
 import { TelegramMessages, type TelegramMessage } from '../../telegram/telegram.messages.js';
 import { AlreadyAppliedException, ClubFullException, ClubStartedException, OwnClubException } from '../applications.errors.js';
-import { RequestsStream } from '../requests.stream.js';
 import { ApplyToClubCommand, MESSAGE_MAX } from './apply-to-club.command.js';
 
 @CommandHandler(ApplyToClubCommand)
 export class ApplyToClubHandler implements ICommandHandler<ApplyToClubCommand> {
     constructor(
         private readonly prisma: PrismaService,
-        private readonly stream: RequestsStream,
         private readonly push: PushService,
         private readonly messages: TelegramMessages,
     ) {}
 
     async execute({ clubId, userId, message }: ApplyToClubCommand): Promise<Application> {
-        // Here too, not only in ApplyDto: the bot does not go through HTTP.
         if (!maxLength(message, MESSAGE_MAX)) throw new BadRequestException(`The message can have up to ${MESSAGE_MAX} characters`);
 
         const { row, push, telegram } = await retryOnConflict(() => this.prisma.$transaction(async (tx) => {
@@ -72,8 +69,6 @@ export class ApplyToClubHandler implements ICommandHandler<ApplyToClubCommand> {
 
             return { row, push, telegram };
         }));
-
-        this.stream.emit(push.userId, row);
 
         this.push.sendNow(push);
         this.messages.sendNow(telegram);
