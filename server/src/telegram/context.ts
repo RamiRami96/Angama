@@ -1,5 +1,5 @@
 import { GrammyError, type Context, type InlineKeyboard, type SessionFlavor } from 'grammy';
-import type { ClubDraft, Question } from './club-draft.js';
+import type { ClubDraft, Progress, Question } from './club-draft.js';
 
 // The question the bot is waiting for. Kept in Redis, so any server can continue.
 export type Conversation =
@@ -11,8 +11,8 @@ export type Conversation =
     | { step: 'message'; clubId: string; title: string }
     | { step: 'confirm'; clubId: string; title: string; message: string }
     | { step: 'search' } // a text to search clubs for
-    | { step: 'host'; id: number; draft: ClubDraft }
-    | { step: 'edit club'; clubId: string; question: Question; day?: string }; // day: already chosen, the time is next
+    | { step: 'host'; id: number; draft: ClubDraft; interestIds?: number[] } // interestIds: chosen so far
+    | ({ step: 'edit club'; clubId: string; question: Question } & Progress); // day: already chosen, the time is next
 
 export type BotContext = Context & SessionFlavor<Conversation | undefined>;
 

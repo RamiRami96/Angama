@@ -6,7 +6,7 @@ import type { Club } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { retryOnConflict } from '../../prisma/retry.js';
 import { TelegramMessages, type TelegramMessage } from '../../telegram/telegram.messages.js';
-import { ClubInPastException, TooFewSeatsException } from '../clubs.errors.js';
+import { ClubInPastException, NoInterestsException, TooFewSeatsException } from '../clubs.errors.js';
 import { EditClubCommand } from './edit-club.command.js';
 
 // What can change the mind of somebody who is coming.
@@ -49,6 +49,16 @@ export class EditClubHandler implements ICommandHandler<EditClubCommand> {
                     "durationMin" = ${club.durationMin}, place = ${club.place}, language = ${club.language}, "seatsTotal" = ${club.seatsTotal}
                 WHERE id = ${clubId}
             `;
+
+            if (changes.interestIds) {
+                await tx.$executeRaw`DELETE FROM "_ClubToInterest" WHERE "A" = ${clubId}`;
+                const linked = await tx.$executeRaw`
+                    INSERT INTO "_ClubToInterest" ("A", "B")
+                    SELECT ${clubId}, id FROM "Interest" WHERE id = ANY(${changes.interestIds})
+                `;
+
+                if (!linked) throw new NoInterestsException();
+            }
 
             // Compared with the old values, so the same change that runs again tells nobody.
             if (IMPORTANT.every((field) => club[field].valueOf() === old[field].valueOf())) return [];

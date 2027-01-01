@@ -2,7 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 type PrismaError = { code?: string; meta?: { driverAdapterError?: { cause?: { kind?: string } } } } | null;
 
-export function isConflict(error: unknown) {
+function isConflict(error: unknown) {
     const { code, meta } = (error as PrismaError) ?? {};
 
     return code === 'P2034' || meta?.driverAdapterError?.cause?.kind === 'TransactionWriteConflict';

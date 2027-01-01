@@ -18,7 +18,6 @@ The code of the app is in the Git tag `app-final`. The server no longer has the 
 
 | Feature of the app | How much it matters | Suggestion |
 | --- | --- | --- |
-| Interests of a club | Low: they do not change the search | Leave out |
 | Profile photo | Low: the bot shows no photos | Leave out |
 | Notification list with unread marks | Low: the chat itself is the list | Leave out |
 | Declined requests and finished clubs in your lists | Low: the bot sends a message about a decline | Leave out |
@@ -37,7 +36,8 @@ The code of the app is in the Git tag `app-final`. The server no longer has the 
 | Withdraw a request | Yes | Yes |
 | Leave a club | Yes | My clubs |
 | Your clubs and requests | Yes | My clubs |
-| Create a club | One form | 8 steps |
+| Create a club | One form | 9 steps |
+| Interests of a club, at least one | Yes | A step of Host a club, shown in the club |
 | Approve and decline requests | Yes | In the message, or My clubs |
 | Close your club | Yes | My clubs |
 | Change name, city and interests | Yes | Profile |
@@ -47,6 +47,7 @@ The code of the app is in the Git tag `app-final`. The server no longer has the 
 
 ## Only in the bot
 
+- Clubs can be filtered by interest.
 - Members and people who wait for an answer are told when a club is closed.
 - A reminder 2 hours before the start.
 - Every date names its time zone.
@@ -65,11 +66,13 @@ You need a bot from [@BotFather](https://t.me/BotFather) and two Telegram accoun
 
 **Host a club**
 - [ ] Host: Host a club. Try `31 Feb 2030` as the date and `31` as seats: both are asked again.
+- [ ] Host: press Done without an interest: the bot asks again. Choose two. Both are in the summary.
 - [ ] Host: finish with a start in about 2 hours and 10 minutes. The summary is right, the time too. Publish.
 - [ ] Host: Host a club again. The bot shows the club and starts no new one.
 
 **Apply**
 - [ ] Guest: Find a club, choose two filters together, Show clubs, Next and Back.
+- [ ] Guest: Change filter, Interests, choose one of the club's interests, Done, Show clubs. The club appears. With only another interest it does not.
 - [ ] Guest: Change filter, Search by text, type a part of the club's name. The club appears. Try it in Russian or Kazakh too.
 - [ ] Guest: open the club and apply with a message that has an emoji and `<b>bold</b>`.
 - [ ] Host: the message arrives with exactly this text.

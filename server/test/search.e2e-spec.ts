@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { MeService } from '../src/me/me.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { addClub, addUser, deleteClub, findClubs } from './actions.js';
+import { addClub, addUser, findClubs } from './actions.js';
 import { closeTestApp, createTestApp, resetDb } from './helpers.js';
 
 describe('Club search (e2e)', () => {
@@ -60,14 +60,5 @@ describe('Club search (e2e)', () => {
 
     expect(await search('rewol')).toEqual(['Werewolf']);
     expect(await search('mafia')).toEqual([]);
-  });
-
-  it('does not return the search columns when a club is deleted', async () => {
-    const { items: [club] } = await findClubs(app, dana, { search: 'mafia' });
-
-    const deleted = await deleteClub(app, mira, club.id);
-
-    expect(deleted).toMatchObject({ title: 'Mafia night', seatsTotal: 5 });
-    expect(Object.keys(deleted).filter((key) => key.startsWith('search'))).toEqual([]);
   });
 });

@@ -7,10 +7,10 @@ import { RemoveMemberCommand } from './remove-member.command.js';
 import { RemoveMemberHandler } from './remove-member.handler.js';
 
 describe('RemoveMemberHandler', () => {
-  const prisma = { $queryRaw: vi.fn(), $transaction: vi.fn() };
+  const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
   const cache = { invalidate: vi.fn() };
   const messages = { queue: vi.fn(), sendNow: vi.fn() };
-  const member = { status: 'approved', hostId: 'host', title: 'Chess', hasStarted: false };
+  const member = { guestId: 'guest', status: 'approved', hostId: 'host', title: 'Chess', hasStarted: false };
   let handler: RemoveMemberHandler;
 
   beforeEach(() => {
@@ -29,18 +29,18 @@ describe('RemoveMemberHandler', () => {
 
     await expect(handler.execute(new RemoveMemberCommand('a1', 'host'))).rejects.toThrow(error);
 
-    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
     expect(messages.queue).not.toHaveBeenCalled();
     expect(messages.sendNow).not.toHaveBeenCalled();
     expect(cache.invalidate).not.toHaveBeenCalled();
   });
 
   it('declines the request, tells the guest and refreshes the club list', async () => {
-    const row = { id: 'a1', userId: 'guest', status: 'declined' };
-    prisma.$queryRaw.mockResolvedValueOnce([member]).mockResolvedValueOnce([row]);
+    prisma.$queryRaw.mockResolvedValueOnce([member]);
 
-    await expect(handler.execute(new RemoveMemberCommand('a1', 'host'))).resolves.toEqual(row);
+    await handler.execute(new RemoveMemberCommand('a1', 'host'));
 
+    expect(prisma.$executeRaw.mock.calls[0].slice(1)).toEqual(['a1']);
     const message = { userId: 'guest', type: 'member_removed', clubTitle: 'Chess' };
     expect(messages.queue).toHaveBeenCalledWith(message, prisma);
     expect(messages.sendNow).toHaveBeenCalledWith(message);

@@ -5,6 +5,6 @@ export type ClubFiltersDto = {
     week?: 'true'; // starts within 7 days
     freeSeats?: 'true';
     language?: string;
-    date?: string; // YYYY-MM-DD
+    interestIds?: number[]; // the club has at least one of them
     cursor?: string; // nextCursor of the previous page
 };

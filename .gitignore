@@ -4,7 +4,6 @@ node_modules/
 # build output
 dist/
 build/
-web-build/
 *.tsbuildinfo
 
 # env files (keep examples)
@@ -49,6 +48,3 @@ coverage/
 *.p12
 *.key
 *.pem
-
-# server (NestJS / Prisma)
-server/src/generated/prisma

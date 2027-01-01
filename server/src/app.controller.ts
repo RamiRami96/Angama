@@ -16,7 +16,7 @@ export class AppController {
     return { status: 'ok' };
   }
 
-  @Get(['ready', 'health'])
+  @Get('ready')
   async ready() {
     if (this.shutdown.shuttingDown) throw new ServiceUnavailableException('The server is shutting down');
 

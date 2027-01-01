@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 
-export type Cursor = { at: string | null; id: string | null };
+type Cursor = { at: string | null; id: string | null };
 
 export const encodeCursor = (at: Date, id: string) => Buffer.from(JSON.stringify([at.toISOString(), id])).toString('base64url');
 

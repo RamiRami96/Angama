@@ -42,7 +42,7 @@ export class FindClubsHandler implements IQueryHandler<FindClubsQuery> {
         const after = decodeCursor(filters.cursor);
         const type = filters.type ?? null;
         const language = filters.language ?? null;
-        const date = filters.date ?? null;
+        const interestIds = filters.interestIds ?? null;
         const freeSeats = filters.freeSeats === 'true';
         const online = filters.online === 'true';
         const week = filters.week === 'true';
@@ -52,11 +52,8 @@ export class FindClubsHandler implements IQueryHandler<FindClubsQuery> {
 
         const rows = await db.$queryRaw<Omit<ClubRow, 'myStatus'>[]>`
             SELECT c.id, c.type, c.title, c.description, c."startsAt", c."durationMin",
-                c.place, c.language, c.level, c."seatsTotal",
+                c.place, c.language, c."seatsTotal",
                 s."seatsTaken",
-                ARRAY(Select i.name FROM "_ClubToInterest" ci
-                    JOIN "Interest" i ON i.id = ci."B"
-                    WHERE ci."A" = c.id ORDER BY i.name) AS interests,
             u.id AS "organizerId",
             u.name AS "organizerName"
             FROM "Club" c
@@ -68,8 +65,8 @@ export class FindClubsHandler implements IQueryHandler<FindClubsQuery> {
             WHERE c."startsAt" > (NOW() AT TIME ZONE 'UTC')
                 AND (${type}::"ClubType" IS NULL OR c.type = ${type}::"ClubType")
                 AND (${language}::text IS NULL OR c.language = ${language})
-                AND (${date}::date IS NULL
-                    OR (c."startsAt" >= ${date}::date AND c."startsAt" < ${date}::date + 1))
+                AND (${interestIds}::int[] IS NULL OR EXISTS (
+                    SELECT 1 FROM "_ClubToInterest" ci WHERE ci."A" = c.id AND ci."B" = ANY(${interestIds}::int[])))
                 AND (${search}::text IS NULL
                     OR c."searchText" ILIKE ${search}
                     OR c."searchVector" @@ websearch_to_tsquery('english', ${text}))

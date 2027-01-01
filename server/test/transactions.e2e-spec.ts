@@ -29,6 +29,8 @@ describe('Transactions (e2e)', () => {
     vi.restoreAllMocks();
   });
 
+  const statusOf = async (id: string) => (await prisma.application.findUniqueOrThrow({ where: { id } })).status;
+
   const messageFailsOnce = () =>
     vi.spyOn(app.get(TelegramMessages, { strict: false }), 'queue').mockRejectedValueOnce(new Error('the server crashed here'));
 
@@ -47,9 +49,10 @@ describe('Transactions (e2e)', () => {
     messageFailsOnce();
 
     await expect(answer(app, host, id, 'approved')).rejects.toThrow('the server crashed here');
-    expect((await prisma.application.findUniqueOrThrow({ where: { id } })).status).toBe('pending');
+    expect(await statusOf(id)).toBe('pending');
 
-    expect((await answer(app, host, id, 'approved')).status).toBe('approved');
+    await answer(app, host, id, 'approved');
+    expect(await statusOf(id)).toBe('approved');
   });
 
   it('only says "not found" when a club is deleted while its requests are reviewed', async () => {
@@ -94,7 +97,8 @@ describe('Transactions (e2e)', () => {
       return { reviewing };
     }).then(({ reviewing }) => reviewing);
 
-    expect(result).toMatchObject({ status: 'fulfilled', value: { status: 'approved' } });
+    expect(result.status).toBe('fulfilled');
+    expect(await statusOf(id)).toBe('approved');
     expect(transactions).toHaveBeenCalledTimes(2);
   });
 

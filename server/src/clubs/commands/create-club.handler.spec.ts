@@ -1,6 +1,6 @@
 import type { CacheService } from '../../cache/cache.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
-import { AlreadyHostingException, ClubInPastException } from '../clubs.errors.js';
+import { AlreadyHostingException, ClubInPastException, NoInterestsException } from '../clubs.errors.js';
 import type { CreateClubDto } from '../dto/create-club.dto.js';
 import { CreateClubCommand } from './create-club.command.js';
 import { CreateClubHandler } from './create-club.handler.js';
@@ -19,28 +19,28 @@ describe('CreateClubHandler', () => {
     seatsTotal: 6,
     language: 'English',
     place: 'Online',
-    interests: ['English', 'Debate'],
+    interestIds: [1, 2],
   } satisfies CreateClubDto;
 
   beforeEach(() => {
     vi.resetAllMocks();
     prisma.$transaction.mockImplementation(async (callback) => callback(prisma));
+    prisma.$executeRaw.mockResolvedValue(1);
     handler = new CreateClubHandler(prisma as unknown as PrismaService, cache as unknown as CacheService);
   });
 
   describe('execute', () => {
-    it('throws 409 when the user already hosts a club and links no interests', async () => {
+    it('throws 409 when the user already hosts a club', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([]);
 
       await expect(handler.execute(new CreateClubCommand('u1', dto))).rejects.toThrow('You already host a club');
-      expect(prisma.$executeRaw).not.toHaveBeenCalled();
     });
 
     it('refuses a start in the past and creates nothing', async () => {
       const startsAt = new Date(Date.now() - 1000).toISOString();
 
       await expect(handler.execute(new CreateClubCommand('u1', { ...dto, startsAt }))).rejects.toThrow(ClubInPastException);
-      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
     });
 
     it('inserts the club with the user as host and converts startsAt to a Date', async () => {
@@ -58,16 +58,15 @@ describe('CreateClubHandler', () => {
       prisma.$queryRaw.mockResolvedValueOnce([{ id: 'c1' }]);
 
       await expect(handler.execute(new CreateClubCommand('u1', dto))).resolves.toBe('c1');
-      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
-      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.$executeRaw.mock.calls[0].slice(1)).toEqual(['c1', [1, 2]]);
     });
 
-    it('skips linking when there are no interests', async () => {
+    it('refuses a club without interests', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([{ id: 'c1' }]);
+      prisma.$executeRaw.mockResolvedValueOnce(0);
 
-      await handler.execute(new CreateClubCommand('u1', { ...dto, interests: [] }));
-
-      expect(prisma.$executeRaw).not.toHaveBeenCalled();
+      await expect(handler.execute(new CreateClubCommand('u1', { ...dto, interestIds: [] }))).rejects.toThrow(NoInterestsException);
+      expect(cache.invalidate).not.toHaveBeenCalled();
     });
 
     it('invalidates the club list after the club is created', async () => {

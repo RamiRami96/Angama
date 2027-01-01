@@ -1,11 +1,11 @@
-import type { ClubListItem } from '../clubs/clubs.model.js';
+import type { ClubDetails } from '../clubs/clubs.model.js';
 import { formatClub, formatDate } from './format-club.js';
 
 const club = {
-  id: 'c1', hostId: 'u1', type: 'speaking', title: 'Zebra', description: 'Practice English together',
+  id: 'c1', type: 'speaking', title: 'Zebra', description: 'Practice English together',
   startsAt: new Date('2030-01-15T18:00:00.000Z'), durationMin: 90, place: 'Online', language: 'English',
-  level: 'All levels', seatsTotal: 5, seatsTaken: 2, myStatus: 'none', organizer: { id: 'u1', name: 'Dana' },
-} as unknown as ClubListItem;
+  seatsTotal: 5, seatsTaken: 2, myStatus: 'none', interests: ['English', 'Debate'], organizer: { id: 'u1', name: 'Dana' },
+} as unknown as ClubDetails;
 
 describe('formatClub', () => {
   afterEach(() => { vi.unstubAllEnvs(); });
@@ -14,12 +14,17 @@ describe('formatClub', () => {
     expect(formatClub(club)).toBe([
       'Zebra', '',
       'Speaking club · English',
+      'Interests: English, Debate',
       'Tue 15 Jan 2030, 23:00 (Almaty time) · 90 min',
       'Place: Online',
       'Organizer: Dana',
       'Free seats: 3 of 5', '',
       'Practice English together',
     ].join('\n'));
+  });
+
+  it('leaves out the interests of a club that has none yet', () => {
+    expect(formatClub({ ...club, interests: [] })).not.toContain('Interests');
   });
 
   it('names a game and a full club', () => {

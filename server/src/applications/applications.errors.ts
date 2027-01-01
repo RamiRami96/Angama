@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 
-// One class for each reason, so callers do not have to compare texts. The API answers stay plain 400 and 409.
+// One class for each reason, so callers do not have to compare texts.
 export class OwnClubException extends BadRequestException {
     constructor() { super('You host this club'); }
 }

@@ -1,7 +1,6 @@
 import { Command } from '@nestjs/cqrs';
-import type { Application } from '../../generated/prisma/client.js';
 
-export class ReviewRequestCommand extends Command<Application> {
+export class ReviewRequestCommand extends Command<void> {
     constructor(
         public readonly requestId: string,
         public readonly userId: string,

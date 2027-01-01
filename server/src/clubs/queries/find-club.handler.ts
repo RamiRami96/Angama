@@ -1,21 +1,21 @@
 import { NotFoundException } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import type { ClubListItem, ClubRow } from '../clubs.model.js';
+import type { ClubDetails, ClubRow } from '../clubs.model.js';
 import { FindClubQuery } from './find-club.query.js';
 
 @QueryHandler(FindClubQuery)
 export class FindClubHandler implements IQueryHandler<FindClubQuery> {
     constructor(private readonly prisma: PrismaService) {}
 
-    async execute({ id, userId }: FindClubQuery): Promise<ClubListItem> {
-        const rows = await this.prisma.$queryRaw<ClubRow[]>`
+    async execute({ id, userId }: FindClubQuery): Promise<ClubDetails> {
+        const rows = await this.prisma.$queryRaw<(ClubRow & Pick<ClubDetails, 'interests'>)[]>`
             SELECT c.id, c.type, c.title, c.description, c."startsAt", c."durationMin",
-                c.place, c.language, c.level, c."seatsTotal",
+                c.place, c.language, c."seatsTotal",
                 CAST(COUNT(a."clubId") AS integer) AS "seatsTaken",
                 ARRAY(SELECT i.name FROM "_ClubToInterest" ci
                     JOIN "Interest" i ON i.id = ci."B"
-                    WHERE ci."A" = c.id ORDER BY i.name) AS interests,
+                    WHERE ci."A" = c.id ORDER BY i.id) AS interests,
             u.id AS "organizerId",
             u.name AS "organizerName",
             CASE WHEN c."hostId" = ${userId} then 'host' 

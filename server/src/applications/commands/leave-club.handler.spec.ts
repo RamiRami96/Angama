@@ -5,8 +5,8 @@ import { LeaveClubCommand } from './leave-club.command.js';
 import { LeaveClubHandler } from './leave-club.handler.js';
 
 describe('LeaveClubHandler', () => {
-  const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
-  const cache = { remember: vi.fn(), invalidate: vi.fn() };
+  const prisma = { $queryRaw: vi.fn(), $transaction: vi.fn() };
+  const cache = { invalidate: vi.fn() };
   const messages = { queue: vi.fn(), sendNow: vi.fn() };
   let handler: LeaveClubHandler;
 
@@ -25,17 +25,18 @@ describe('LeaveClubHandler', () => {
       await expect(handler.execute(new LeaveClubCommand('c1', 'u1'))).rejects.toThrow('You are not a member of this club');
     });
 
-    it('returns the deleted application', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'a1' }]);
+    it('deletes only your own application', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'host' }]);
 
-      await expect(handler.execute(new LeaveClubCommand('c1', 'u1'))).resolves.toEqual({ id: 'a1' });
+      await handler.execute(new LeaveClubCommand('c1', 'u1'));
+
       expect(valuesOf(0)).toEqual(['c1', 'u1']);
     });
 
     it('tells the host, inside the transaction and after it', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'a1', hostId: 'host', title: 'Chess', memberName: 'Gina', hasStarted: false }]);
+      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'host', title: 'Chess', memberName: 'Gina', hasStarted: false }]);
 
-      await expect(handler.execute(new LeaveClubCommand('c1', 'u1'))).resolves.toEqual({ id: 'a1' });
+      await handler.execute(new LeaveClubCommand('c1', 'u1'));
 
       const message = { userId: 'host', type: 'member_left', clubId: 'c1', clubTitle: 'Chess', memberName: 'Gina' };
       expect(messages.queue).toHaveBeenCalledWith(message, prisma);
@@ -43,7 +44,7 @@ describe('LeaveClubHandler', () => {
     });
 
     it('tells nobody when the club has started', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'a1', hasStarted: true }]);
+      prisma.$queryRaw.mockResolvedValueOnce([{ hasStarted: true }]);
 
       await handler.execute(new LeaveClubCommand('c1', 'u1'));
 
@@ -52,7 +53,7 @@ describe('LeaveClubHandler', () => {
     });
 
     it('invalidates the club list after the user leaves', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'a1' }]);
+      prisma.$queryRaw.mockResolvedValueOnce([{ hostId: 'host' }]);
 
       await handler.execute(new LeaveClubCommand('c1', 'u1'));
 

@@ -51,7 +51,7 @@ describe('Telegram edit a club (e2e)', () => {
     ({ id: clubId } = await prisma.club.create({
       data: {
         hostId, title: 'Zebra', description: 'Practice together', type: 'speaking', startsAt: STARTS_AT,
-        durationMin: 60, place: 'Online', language: 'English', seatsTotal: 5,
+        durationMin: 60, place: 'Online', language: 'English', seatsTotal: 5, interests: { connect: [{ id: 1 }] },
       },
     }));
     telegram.reset();
@@ -109,6 +109,26 @@ describe('Telegram edit a club (e2e)', () => {
       ...before, type: 'game', description: 'We play and\nexplain the rules', durationMin: 90, language: 'Russian', place: 'Abay Avenue 10', seatsTotal: 12,
       startsAt: new Date(`${YEAR}-11-27T15:00:00.000Z`),
     });
+  });
+
+  it('changes the interests, starting from the current ones, and keeps at least one', async () => {
+    const interests = async () => (await prisma.club.findUniqueOrThrow({ where: { id: clubId }, include: { interests: { orderBy: { id: 'asc' } } } })).interests.map(({ name }) => name);
+    await join(43, 'approved');
+    await press(`edit:interestIds:${clubId}`);
+    expect(toHost()).toBe(texts.hostQuestions.interestIds());
+    await press(data('✅ English'));
+    await press(data(texts.done));
+    expect(toHost()).toBe(`${texts.chooseInterest}\n\n${texts.hostQuestions.interestIds()}`);
+    expect(await interests()).toEqual(['English']);
+
+    await press(data('Debate'));
+    await press(data('Mafia'), 42, second);
+    await press(data(texts.done));
+
+    expect(toHost()).toContain(texts.clubSaved);
+    expect(toHost()).toContain('Interests: Debate, Mafia');
+    expect(await interests()).toEqual(['Debate', 'Mafia']);
+    expect(toldTo(43)).toEqual([]);
   });
 
   it('asks for the time after the day, and tells members and people who wait once', async () => {

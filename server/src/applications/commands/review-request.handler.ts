@@ -1,7 +1,6 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { CacheService, CLUBS_CACHE } from '../../cache/cache.service.js';
-import type { Application } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { retryOnConflict } from '../../prisma/retry.js';
 import { TelegramMessages, type TelegramMessage } from '../../telegram/telegram.messages.js';
@@ -16,10 +15,10 @@ export class ReviewRequestHandler implements ICommandHandler<ReviewRequestComman
         private readonly messages: TelegramMessages,
     ) {}
 
-    async execute({ requestId, userId, status }: ReviewRequestCommand): Promise<Application> {
-        const { row, telegram } = await retryOnConflict(() => this.prisma.$transaction(async (tx) => {
-            const found = await tx.$queryRaw<{ status: string; clubId: string; hostId: string; title: string; seatsTotal: number; isOver: boolean }[]>`
-                SELECT a.status, a."clubId", c."hostId", c.title, c."seatsTotal",
+    async execute({ requestId, userId, status }: ReviewRequestCommand): Promise<void> {
+        const telegram = await retryOnConflict(() => this.prisma.$transaction(async (tx) => {
+            const found = await tx.$queryRaw<{ guestId: string; status: string; clubId: string; hostId: string; title: string; seatsTotal: number; isOver: boolean }[]>`
+                SELECT a."userId" AS "guestId", a.status, a."clubId", c."hostId", c.title, c."seatsTotal",
                     c."startsAt" + c."durationMin" * INTERVAL '1 minute' <= (NOW() AT TIME ZONE 'UTC') AS "isOver"
                 FROM "Application" a
                 JOIN "Club" c ON c.id = a."clubId"
@@ -45,25 +44,21 @@ export class ReviewRequestHandler implements ICommandHandler<ReviewRequestComman
                 if (taken >= request.seatsTotal) throw new ClubFullException();
             }
 
-            const rows = await tx.$queryRaw<Application[]>`
+            await tx.$executeRaw`
                 UPDATE "Application"
                 SET status = ${status}, "reviewedAt" = (NOW() AT TIME ZONE 'UTC')
                 WHERE id = ${requestId}
-                RETURNING *
             `
 
-            const row = rows[0];
-            const telegram: TelegramMessage = { userId: row.userId, type: `request_${status}`, clubTitle: request.title };
+            const telegram: TelegramMessage = { userId: request.guestId, type: `request_${status}`, clubTitle: request.title };
 
             await this.messages.queue(telegram, tx);
 
-            return { row, telegram };
+            return telegram;
         }));
 
         if (status === 'approved') await this.cache.invalidate(CLUBS_CACHE);
 
         this.messages.sendNow(telegram);
-
-        return row;
     }
 }

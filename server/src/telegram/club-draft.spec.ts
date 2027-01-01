@@ -1,13 +1,14 @@
-import { nextQuestion, readAnswer, type ClubDraft, type Question } from './club-draft.js';
+import { nextQuestion, readAnswer, readInterests, type ClubDraft, type Question } from './club-draft.js';
 import { texts } from './texts.js';
 
 const NOW = new Date('2030-01-15T10:00:00.000Z'); // 15:00 in Almaty
-const read = (question: Question, text: string, draft: ClubDraft = {}) => readAnswer(question, text, draft, NOW);
+type Asked = Exclude<Question, 'interestIds'>;
+const read = (question: Asked, text: string, draft: ClubDraft = {}) => readAnswer(question, text, draft, NOW);
 const answer = (value: ClubDraft) => ({ answer: value });
 const problem = (text: string) => ({ problem: text });
 
 describe('readAnswer', () => {
-  it.each<[Question, string, ClubDraft]>([
+  it.each<[Asked, string, ClubDraft]>([
     ['title', 'abc', { title: 'abc' }],
     ['title', 'a'.repeat(60), { title: 'a'.repeat(60) }],
     ['title', 'Two\nlines', { title: 'Two lines' }],
@@ -24,7 +25,7 @@ describe('readAnswer', () => {
     expect(read(question, text)).toEqual(answer(expected));
   });
 
-  it.each<[Question, string]>([
+  it.each<[Asked, string]>([
     ['title', 'ab'], ['title', 'a'.repeat(61)],
     ['type', 'party'],
     ['description', 'Too short'], ['description', 'a'.repeat(501)],
@@ -61,9 +62,30 @@ describe('readAnswer', () => {
   });
 });
 
+describe('readInterests', () => {
+  const interests = [{ id: 1, name: 'English' }, { id: 2, name: 'Debate' }];
+
+  it('adds and removes one at a time, and pressing twice does the same as once', () => {
+    expect(readInterests('on:2', [1], interests)).toEqual({ chosen: [1, 2] });
+    expect(readInterests('on:2', [1, 2], interests)).toEqual({ chosen: [1, 2] });
+    expect(readInterests('off:1', [1, 2], interests)).toEqual({ chosen: [2] });
+    expect(readInterests('off:1', [2], interests)).toEqual({ chosen: [2] });
+  });
+
+  it('ends only with at least one', () => {
+    expect(readInterests('done', [1, 2], interests)).toEqual(answer({ interestIds: [1, 2] }));
+    expect(readInterests('done', [], interests)).toEqual(problem(texts.chooseInterest));
+  });
+
+  it.each(['English', 'on:99', 'on:', ''])('refuses "%s"', (text) => {
+    expect(readInterests(text, [1], interests)).toEqual(problem(texts.hostProblems.interestIds));
+  });
+});
+
 describe('nextQuestion', () => {
   it('is the first one without an answer', () => {
     expect(nextQuestion({})).toBe('title');
-    expect(nextQuestion({ title: 'Zebra', type: 'game', description: 'We play', day: '2030-01-16' })).toBe('startsAt');
+    expect(nextQuestion({ title: 'Zebra', type: 'game', description: 'We play' })).toBe('interestIds');
+    expect(nextQuestion({ title: 'Zebra', type: 'game', description: 'We play', interestIds: [3], day: '2030-01-16' })).toBe('startsAt');
   });
 });

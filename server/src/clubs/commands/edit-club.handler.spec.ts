@@ -3,7 +3,7 @@ import { ClubStartedException } from '../../applications/applications.errors.js'
 import type { CacheService } from '../../cache/cache.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { TelegramMessages } from '../../telegram/telegram.messages.js';
-import { ClubInPastException, TooFewSeatsException } from '../clubs.errors.js';
+import { ClubInPastException, NoInterestsException, TooFewSeatsException } from '../clubs.errors.js';
 import { EditClubCommand } from './edit-club.command.js';
 import { EditClubHandler } from './edit-club.handler.js';
 
@@ -49,6 +49,18 @@ describe('EditClubHandler', () => {
     expect(messages.queue.mock.calls).toEqual(['u1', 'u2'].map((userId) => [{ userId, type: 'club_changed', clubId: 'c1' }, prisma]));
     expect(messages.sendNow).toHaveBeenCalledTimes(2);
     expect(cache.invalidate).toHaveBeenCalledWith('clubs');
+  });
+
+  it('replaces the interests without telling anybody, and refuses to leave none', async () => {
+    prisma.$queryRaw.mockResolvedValue([club]);
+    prisma.$executeRaw.mockResolvedValue(1);
+
+    await handler.execute(new EditClubCommand('c1', 'host', { interestIds: [2, 3] }));
+    expect(prisma.$executeRaw.mock.lastCall!.slice(1)).toEqual(['c1', [2, 3]]);
+    expect(messages.queue).not.toHaveBeenCalled();
+
+    prisma.$executeRaw.mockResolvedValue(0);
+    await expect(handler.execute(new EditClubCommand('c1', 'host', { interestIds: [] }))).rejects.toThrow(NoInterestsException);
   });
 
   it.each([

@@ -7,8 +7,8 @@ import type { CacheService } from '../cache/cache.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
 describe('MeService', () => {
-  const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
-  const cache = { remember: vi.fn(), invalidate: vi.fn() };
+  const prisma = { $queryRaw: vi.fn() };
+  const cache = { invalidate: vi.fn() };
   const commands = { execute: vi.fn() };
   let service: MeService;
 
@@ -16,8 +16,6 @@ describe('MeService', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    prisma.$transaction.mockImplementation(async (callback) => callback(prisma));
-    cache.remember.mockImplementation((_group, _key, _ttl, load) => load());
     service = new MeService(
       prisma as unknown as PrismaService,
       cache as unknown as CacheService,
@@ -53,7 +51,6 @@ describe('MeService', () => {
         {
           applicationId: 'a1',
           status: 'pending',
-          message: 'hi',
           id: 'c1',
           title: 'Zebra',
           organizerId: 'h1',
@@ -68,7 +65,6 @@ describe('MeService', () => {
         {
           id: 'a1',
           status: 'pending',
-          message: 'hi',
           club: { id: 'c1', title: 'Zebra', myStatus: 'pending', organizer: { id: 'h1', name: 'Hosty' } },
         },
       ]);

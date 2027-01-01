@@ -1,7 +1,6 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { CacheService, CLUBS_CACHE } from '../../cache/cache.service.js';
-import type { Application } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { retryOnConflict } from '../../prisma/retry.js';
 import { TelegramMessages, type TelegramMessage } from '../../telegram/telegram.messages.js';
@@ -16,10 +15,10 @@ export class RemoveMemberHandler implements ICommandHandler<RemoveMemberCommand>
         private readonly messages: TelegramMessages,
     ) {}
 
-    async execute({ requestId, userId }: RemoveMemberCommand): Promise<Application> {
-        const { row, telegram } = await retryOnConflict(() => this.prisma.$transaction(async (tx) => {
-            const found = await tx.$queryRaw<{ status: string; hostId: string; title: string; hasStarted: boolean }[]>`
-                SELECT a.status, c."hostId", c.title, c."startsAt" <= (NOW() AT TIME ZONE 'UTC') AS "hasStarted"
+    async execute({ requestId, userId }: RemoveMemberCommand): Promise<void> {
+        const telegram = await retryOnConflict(() => this.prisma.$transaction(async (tx) => {
+            const found = await tx.$queryRaw<{ guestId: string; status: string; hostId: string; title: string; hasStarted: boolean }[]>`
+                SELECT a."userId" AS "guestId", a.status, c."hostId", c.title, c."startsAt" <= (NOW() AT TIME ZONE 'UTC') AS "hasStarted"
                 FROM "Application" a
                 JOIN "Club" c ON c.id = a."clubId"
                 WHERE a.id = ${requestId}
@@ -34,23 +33,21 @@ export class RemoveMemberHandler implements ICommandHandler<RemoveMemberCommand>
             if (member.hasStarted) throw new ClubStartedException();
 
             // Declined, not deleted: otherwise the guest could apply again at once.
-            const [row] = await tx.$queryRaw<Application[]>`
+            await tx.$executeRaw`
                 UPDATE "Application"
                 SET status = 'declined', "reviewedAt" = (NOW() AT TIME ZONE 'UTC')
                 WHERE id = ${requestId}
-                RETURNING *
             `;
-            const telegram: TelegramMessage = { userId: row.userId, type: 'member_removed', clubTitle: member.title };
+
+            const telegram: TelegramMessage = { userId: member.guestId, type: 'member_removed', clubTitle: member.title };
 
             await this.messages.queue(telegram, tx);
 
-            return { row, telegram };
+            return telegram;
         }));
 
         await this.cache.invalidate(CLUBS_CACHE);
 
         this.messages.sendNow(telegram);
-
-        return row;
     }
 }

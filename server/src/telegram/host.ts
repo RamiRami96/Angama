@@ -4,12 +4,13 @@ import { Composer } from 'grammy';
 import { AlreadyHostingException, ClubInPastException } from '../clubs/clubs.errors.js';
 import { CreateClubCommand } from '../clubs/commands/create-club.command.js';
 import { MeService } from '../me/me.service.js';
-import { isFull, nextQuestion, readAnswer, stepOf, type ClubDraft, type FullDraft } from './club-draft.js';
+import { isFull, nextQuestion, readAnswer, readInterests, stepOf, type ClubDraft, type FullDraft } from './club-draft.js';
 import { answerPress, botNameOf, cleanText, showMessage, type BotContext } from './context.js';
 import { findClub } from './find-club.js';
 import { formatClub } from './format-club.js';
 import { HostedClub } from './hosted-club.js';
 import { hostButtons, summaryButtons } from './keyboards/host-buttons.js';
+import { interestButtons } from './keyboards/interest-buttons.js';
 import { isMenuButton } from './menu.js';
 import { TelegramUsers, type TelegramUser } from './telegram.users.js';
 import { texts } from './texts.js';
@@ -78,7 +79,7 @@ export class Host {
 
             if (!user || session?.step !== 'host' || nextQuestion(session.draft) !== ctx.match[1]) return next();
 
-            await this.answer(ctx, session.id, session.draft, ctx.match[2], user);
+            await this.answer(ctx, session, ctx.match[2], user);
             await answerPress(ctx);
         });
 
@@ -91,42 +92,47 @@ export class Host {
             const user = await this.users.find(ctx.from.id);
 
             if (!user) return next();
-            if (!text) return this.ask(ctx, session.id, session.draft, user, texts.onlyText);
+            if (!text) return this.ask(ctx, session.id, session.draft, user, texts.onlyText, session.interestIds);
 
-            return this.answer(ctx, session.id, session.draft, cleanText(text), user);
+            return this.answer(ctx, session, cleanText(text), user);
         });
 
         return composer;
     }
 
-    private async answer(ctx: BotContext, id: number, draft: ClubDraft, text: string, user: TelegramUser) {
+    private async answer(ctx: BotContext, { id, draft, interestIds = [] }: { id: number; draft: ClubDraft; interestIds?: number[] }, text: string, user: TelegramUser) {
         const question = nextQuestion(draft);
 
         if (!question) return this.ask(ctx, id, draft, user); // the summary waits for a button
 
-        const result = readAnswer(question, text, draft);
+        const result = question === 'interestIds' ? readInterests(text, interestIds, await this.users.interests()) : readAnswer(question, text, draft);
 
-        if ('problem' in result) return this.ask(ctx, id, draft, user, result.problem);
+        if ('problem' in result) return this.ask(ctx, id, draft, user, result.problem, interestIds);
+        if ('chosen' in result) return this.ask(ctx, id, draft, user, undefined, result.chosen);
 
         return this.ask(ctx, id, { ...draft, ...result.answer }, user);
     }
 
     // The next question, or the summary after the last one.
-    private async ask(ctx: BotContext, id: number, draft: ClubDraft, user: TelegramUser, problem?: string) {
+    private async ask(ctx: BotContext, id: number, draft: ClubDraft, user: TelegramUser, problem?: string, chosen: number[] = []) {
         const question = nextQuestion(draft);
         const text = isFull(draft)
-            ? `${texts.checkClub}\n\n${this.preview(draft, user)}`
+            ? `${texts.checkClub}\n\n${await this.preview(draft, user)}`
             : `${stepOf(question!)}\n${texts.hostQuestions[question!]()}`;
 
-        await showMessage(ctx, problem ? `${problem}\n\n${text}` : text, question ? hostButtons(question, draft) : summaryButtons(id));
-        ctx.session = { step: 'host', id, draft };
+        const buttons = question === 'interestIds'
+            ? interestButtons(await this.users.interests(), chosen, 'host:interestIds')
+            : question ? hostButtons(question, draft) : summaryButtons(id);
+
+        await showMessage(ctx, problem ? `${problem}\n\n${text}` : text, buttons);
+        ctx.session = { step: 'host', id, draft, interestIds: chosen };
     }
 
     private async publish(ctx: BotContext, id: number, draft: FullDraft, user: TelegramUser) {
         let title: string = texts.published;
 
         try {
-            await this.commands.execute(new CreateClubCommand(user.id, { ...draft, interests: [] }));
+            await this.commands.execute(new CreateClubCommand(user.id, draft));
         } catch (error) {
             if (error instanceof ClubInPastException) {
                 return this.ask(ctx, id, { ...draft, day: undefined, startsAt: undefined }, user, texts.dateInPast);
@@ -143,8 +149,10 @@ export class Host {
     }
 
     // Exactly what other users will see.
-    private preview(draft: FullDraft, user: TelegramUser) {
-        return formatClub({ ...draft, startsAt: new Date(draft.startsAt), seatsTaken: 0, myStatus: 'none', organizer: user });
+    private async preview(draft: FullDraft, user: TelegramUser) {
+        const interests = (await this.users.interests()).filter(({ id }) => draft.interestIds.includes(id)).map(({ name }) => name);
+
+        return formatClub({ ...draft, interests, startsAt: new Date(draft.startsAt), seatsTaken: 0, myStatus: 'none', organizer: user });
     }
 
     // False when the user hosts no club.

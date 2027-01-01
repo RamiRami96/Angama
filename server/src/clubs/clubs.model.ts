@@ -1,6 +1,6 @@
 import { Club } from "../generated/prisma/client.js";
 
-export type ClubRow = Club & {
+export type ClubRow = Omit<Club, 'hostId' | 'level' | 'createdAt'> & {
     seatsTaken: number;
     organizerId: string;
     organizerName: string;
@@ -10,6 +10,9 @@ export type ClubRow = Club & {
 export type ClubListItem = Omit<ClubRow, 'organizerId' | 'organizerName'> & {
     organizer: { id: string; name: string };
 }
+
+// One club, opened by a user.
+export type ClubDetails = ClubListItem & { interests: string[] };
 
 export type ClubsPage = {
     items: ClubListItem[];

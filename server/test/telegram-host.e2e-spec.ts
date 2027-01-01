@@ -52,12 +52,18 @@ describe('Telegram host a club (e2e)', () => {
   const lastAnswer = () => telegram.bodies('answerCallbackQuery').at(-1)?.text;
   const clubs = () => prisma.club.findMany();
 
+  const chooseInterests = async () => {
+    for (const choice of ['on:3', 'on:1', 'done']) await press(`host:interestIds:${choice}`);
+  };
+  const interestsOf = async () => (await prisma.club.findFirstOrThrow({ include: { interests: { orderBy: { id: 'asc' } } } })).interests.map(({ name }) => name);
+
   // Answers every question up to the summary.
   const fillIn = async (title = 'Zebra') => {
     await say(texts.host);
     await say(title);
     await press('host:type:game');
     await say('We play and explain the rules');
+    await chooseInterests();
     await say(DATE);
     await press('host:durationMin:90');
     await press('host:language:English');
@@ -71,29 +77,36 @@ describe('Telegram host a club (e2e)', () => {
 
   it('asks step by step, shows a summary, and the published club is found by others', async () => {
     await say(texts.host);
-    expect(shown()).toMatch(/^Step 1 of 8\n/);
+    expect(shown()).toMatch(/^Step 1 of 9\n/);
     await say('Zebra', second); // another server continues
-    expect(shown()).toMatch(/^Step 2 of 8\n/);
+    expect(shown()).toMatch(/^Step 2 of 9\n/);
     await press(data(texts.clubType.game));
-    expect(shown()).toMatch(/^Step 3 of 8\n/);
+    expect(shown()).toMatch(/^Step 3 of 9\n/);
     await say('We play and explain the rules');
-    expect(shown()).toMatch(/^Step 4 of 8\n/);
+    expect(shown()).toMatch(/^Step 4 of 9\n/);
+    await press(data('Mafia'));
+    await press(data('Debate'), second); // another server keeps the choice
+    expect(labels()).toContain('✅ Mafia');
+    await press(data('✅ Debate'));
+    await press(data('Board games'));
+    await press(data(texts.done));
+    expect(shown()).toMatch(/^Step 5 of 9\n/);
     expect(shown()).toContain('Almaty time');
     const day = telegram.buttons[1]; // tomorrow
     await press(day.callback_data);
-    expect(shown()).toMatch(/^Step 4 of 8\n/);
+    expect(shown()).toMatch(/^Step 5 of 9\n/);
     await press(data('19:00'));
-    expect(shown()).toMatch(/^Step 5 of 8\n/);
+    expect(shown()).toMatch(/^Step 6 of 9\n/);
     await press(data('90 min'));
-    expect(shown()).toMatch(/^Step 6 of 8\n/);
+    expect(shown()).toMatch(/^Step 7 of 9\n/);
     await press(data('Russian'));
-    expect(shown()).toMatch(/^Step 7 of 8\n/);
+    expect(shown()).toMatch(/^Step 8 of 9\n/);
     await press(data('Online'));
-    expect(shown()).toMatch(/^Step 8 of 8\n/);
+    expect(shown()).toMatch(/^Step 9 of 9\n/);
     await press(data('10'));
 
     expect(labels()).toEqual([texts.publish, texts.startOver, texts.cancel]);
-    for (const part of ['Zebra', 'Game · Russian', `${day.text}`, '19:00 (Almaty time) · 90 min', 'Online', 'Organizer: Dana', '10 of 10', 'We play and explain the rules']) {
+    for (const part of ['Zebra', 'Game · Russian', 'Interests: Mafia, Board games', `${day.text}`, '19:00 (Almaty time) · 90 min', 'Online', 'Organizer: Dana', '10 of 10', 'We play and explain the rules']) {
       expect(shown()).toContain(part);
     }
     expect(await clubs()).toEqual([]);
@@ -102,12 +115,15 @@ describe('Telegram host a club (e2e)', () => {
     expect(shown()).toContain(texts.published);
     expect(labels()).toEqual([texts.waiting(0), texts.coming(0), texts.share, texts.edit, texts.closeClub, texts.toMyClubs]);
     expect(await clubs()).toEqual([expect.objectContaining({ hostId: userId, title: 'Zebra', type: 'game', durationMin: 90, language: 'Russian', place: 'Online', seatsTotal: 10 })]);
+    expect(shown()).toContain('Interests: Mafia, Board games');
+    expect(await interestsOf()).toEqual(['Mafia', 'Board games']);
     expect(await redis.exists('telegram:session:42')).toBe(0);
 
     await addUser(43, 'Mira');
     await send(app, textUpdate(texts.find, 43)).expect(HttpStatus.OK);
     await send(app, pressUpdate(telegram.buttons.at(-1)!.callback_data, 43)).expect(HttpStatus.OK);
     expect(shown()).toContain('Zebra');
+    expect(shown()).toContain('Interests: Mafia, Board games');
   });
 
   it('stores a typed date in UTC', async () => {
@@ -120,15 +136,24 @@ describe('Telegram host a club (e2e)', () => {
   it('asks again after a wrong answer and keeps the right ones', async () => {
     await say(texts.host);
     await say('ab');
-    expect(shown()).toMatch(new RegExp(`^${texts.hostProblems.title}\n\nStep 1 of 8`));
+    expect(shown()).toMatch(new RegExp(`^${texts.hostProblems.title}\n\nStep 1 of 9`));
     await say('Zebra');
     await say('party');
-    expect(shown()).toContain('Step 2 of 8');
+    expect(shown()).toContain('Step 2 of 9');
     await press('host:type:speaking');
     await say('We talk about everything');
+    await press('host:interestIds:done'); // none chosen
+    expect(shown()).toMatch(new RegExp(`^${texts.chooseInterest}\n\nStep 4 of 9`));
+    await press('host:interestIds:on:1');
+    for (const wrong of [() => say('Chess'), () => press('host:interestIds:on:99')]) {
+      await wrong();
+      expect(shown()).toMatch(new RegExp(`^${texts.hostProblems.interestIds}\n\nStep 4 of 9`));
+      expect(labels()).toContain('✅ English'); // the choice is kept
+    }
+    await press('host:interestIds:done');
     for (const wrong of ['tomorrow', '31 Feb 2030', '15 Jan 2020 19:00', '26 Nov']) {
       await say(wrong);
-      expect(shown()).toContain('Step 4 of 8');
+      expect(shown()).toContain('Step 5 of 9');
     }
     await say(DATE);
     await press('host:durationMin:60');
@@ -136,7 +161,7 @@ describe('Telegram host a club (e2e)', () => {
     await say('Abay 10');
     for (const wrong of ['1', '31', '2.5', 'ten']) {
       await say(wrong);
-      expect(shown()).toMatch(new RegExp(`^${texts.hostProblems.seatsTotal}\n\nStep 8 of 8`));
+      expect(shown()).toMatch(new RegExp(`^${texts.hostProblems.seatsTotal}\n\nStep 9 of 9`));
     }
     await say('30');
     expect(shown()).toContain('30 of 30');
@@ -147,7 +172,7 @@ describe('Telegram host a club (e2e)', () => {
     const { message, ...update } = textUpdate('x');
     await send(app, { ...update, message: { ...message, text: undefined, sticker: {} } }).expect(HttpStatus.OK);
 
-    expect(shown()).toMatch(new RegExp(`^${texts.onlyText}\n\nStep 1 of 8`));
+    expect(shown()).toMatch(new RegExp(`^${texts.onlyText}\n\nStep 1 of 9`));
   });
 
   it('does not take a changed or old button as an answer', async () => {
@@ -158,11 +183,11 @@ describe('Telegram host a club (e2e)', () => {
     expect(lastAnswer()).toBe(texts.oldButton);
     await say('Zebra');
     await press('host:type:party');
-    expect(shown()).toContain('Step 2 of 8');
+    expect(shown()).toContain('Step 2 of 9');
     await press('host:type:game');
     await press('host:type:speaking'); // answered already
     expect(lastAnswer()).toBe(texts.oldButton);
-    expect(shown()).toContain('Step 3 of 8');
+    expect(shown()).toContain('Step 3 of 9');
   });
 
   it('creates one club from two presses, on two servers', async () => {
@@ -194,7 +219,7 @@ describe('Telegram host a club (e2e)', () => {
     await send(app, update).expect(HttpStatus.INTERNAL_SERVER_ERROR);
     await send(app, update).expect(HttpStatus.OK);
 
-    expect(shown()).toContain('Step 2 of 8');
+    expect(shown()).toContain('Step 2 of 9');
   });
 
   it('refuses a second club, before the questions and at the end', async () => {
@@ -220,7 +245,7 @@ describe('Telegram host a club (e2e)', () => {
     await redis.set('telegram:session:42', JSON.stringify(session));
     await press(publish);
 
-    expect(shown()).toMatch(new RegExp(`^${texts.dateInPast}\n\nStep 4 of 8`));
+    expect(shown()).toMatch(new RegExp(`^${texts.dateInPast}\n\nStep 5 of 9`));
     expect(await clubs()).toEqual([]);
 
     await say(DATE); // the other answers are still there
@@ -233,7 +258,7 @@ describe('Telegram host a club (e2e)', () => {
     await fillIn('Old');
     const old = data(texts.publish);
     await press(data(texts.startOver));
-    expect(shown()).toContain('Step 1 of 8');
+    expect(shown()).toContain('Step 1 of 9');
     await fillIn('New');
     await press(old);
     expect(lastAnswer()).toBe(texts.oldButton);
@@ -270,7 +295,7 @@ describe('Telegram host a club (e2e)', () => {
     await press('me:city');
     await say(texts.host);
 
-    expect(shown()).toContain('Step 1 of 8');
+    expect(shown()).toContain('Step 1 of 9');
     expect(await prisma.user.findUnique({ where: { id: userId } })).toMatchObject({ city: '' });
   });
 

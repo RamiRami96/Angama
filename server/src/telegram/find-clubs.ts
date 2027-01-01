@@ -9,8 +9,10 @@ import type { ClubFiltersDto } from '../clubs/dto/club-filters.dto.js';
 import { FindClubQuery } from '../clubs/queries/find-club.query.js';
 import { FindClubsQuery } from '../clubs/queries/find-clubs.query.js';
 import { Apply } from './apply.js';
+import { readInterests } from './club-draft.js';
 import { answerPress, botNameOf, cleanLine, showMessage, type BotContext } from './context.js';
 import { formatClub } from './format-club.js';
+import { interestButtons } from './keyboards/interest-buttons.js';
 import { isMenuButton } from './menu.js';
 import { shareButton } from './share.js';
 import { TelegramUsers } from './telegram.users.js';
@@ -32,7 +34,7 @@ const allFilters = Object.keys(FILTERS).filter(isFilter);
 
 const SEARCH_SECONDS = 24 * 60 * 60; // the privacy text names it
 
-type Choice = { chosen: Filter[]; text?: string };
+type Choice = { chosen: Filter[]; interestIds?: number[]; text?: string };
 
 // The filter menu. Only the newest one of a chat works: an older one would show filters that are not chosen any more.
 type Menu = Choice & { id: number };
@@ -76,7 +78,7 @@ export class FindClubs {
 
             const search = await this.cache.read<Search>(searchKey(ctx.chatId));
 
-            await this.menu(ctx, { id: ctx.update.update_id, chosen: search?.chosen ?? [], text: search?.text });
+            await this.menu(ctx, { id: ctx.update.update_id, chosen: search?.chosen ?? [], interestIds: search?.interestIds, text: search?.text });
             await answerPress(ctx);
         });
 
@@ -91,13 +93,36 @@ export class FindClubs {
             await answerPress(ctx);
         });
 
-        chat.callbackQuery(/^find:(text|clear|back|show):(\d+)$/, async (ctx, next) => {
+        chat.callbackQuery(/^find:interest:(\d+):(.+)$/, async (ctx, next) => {
+            const [, id, action] = ctx.match;
+            const menu = await this.cache.read<Menu>(menuKey(ctx.chatId));
+
+            if (menu?.id !== Number(id)) return next();
+
+            if (action === 'done') {
+                await this.menu(ctx, menu);
+            } else {
+                const result = readInterests(action, menu.interestIds ?? [], await this.users.interests());
+
+                if (!('chosen' in result)) return next();
+
+                const changed = { ...menu, interestIds: result.chosen.sort((a, b) => a - b) }; // one order, for the cache of the clubs
+
+                await this.cache.save(menuKey(ctx.chatId), changed, SEARCH_SECONDS);
+                await this.askInterests(ctx, changed);
+            }
+
+            await answerPress(ctx);
+        });
+
+        chat.callbackQuery(/^find:(interests|text|clear|back|show):(\d+)$/, async (ctx, next) => {
             const user = await this.users.find(ctx.from.id);
             const menu = await this.cache.read<Menu>(menuKey(ctx.chatId));
 
             if (!user || menu?.id !== Number(ctx.match[2])) return next();
 
             switch (ctx.match[1]) {
+                case 'interests': await this.askInterests(ctx, menu); break;
                 case 'text': await this.askText(ctx, menu); break;
                 case 'clear': await this.menu(ctx, { ...menu, text: undefined }); break;
                 case 'back': await this.menu(ctx, menu); break;
@@ -150,20 +175,35 @@ export class FindClubs {
     }
 
     private async menu(ctx: BotContext, menu: Menu) {
-        const { id, chosen, text } = menu;
+        const { id, chosen, interestIds, text } = menu;
         const filters = allFilters.map((filter) => chosen.includes(filter)
             ? InlineKeyboard.text(`✅ ${texts.filters[filter]}`, `find:off:${id}:${filter}`)
             : InlineKeyboard.text(texts.filters[filter], `find:on:${id}:${filter}`));
-        const buttons = InlineKeyboard.from([filters]).toFlowed(2).row().text(texts.searchText, `find:text:${id}`);
+        const buttons = InlineKeyboard.from([filters]).toFlowed(2).row()
+            .text(texts.filterInterests, `find:interests:${id}`).row()
+            .text(texts.searchText, `find:text:${id}`);
 
         if (text) buttons.text(texts.clearText, `find:clear:${id}`);
 
         buttons.row().text(texts.showClubs, `find:show:${id}`);
 
+        const more = [
+            ...(interestIds?.length ? [texts.chosenInterests(await this.namesOf(interestIds))] : []),
+            ...(text ? [texts.searchedText(text)] : []),
+        ];
+
         await this.cache.save(menuKey(ctx.chatId!), menu, SEARCH_SECONDS);
-        await showMessage(ctx, text ? `${texts.chooseFilter}\n\n${texts.searchedText(text)}` : texts.chooseFilter, buttons);
+        await showMessage(ctx, more.length ? `${texts.chooseFilter}\n\n${more.join('\n')}` : texts.chooseFilter, buttons);
 
         if (ctx.session?.step === 'search') ctx.session = undefined;
+    }
+
+    private async namesOf(interestIds: number[]) {
+        return (await this.users.interests()).filter(({ id }) => interestIds.includes(id)).map(({ name }) => name);
+    }
+
+    private async askInterests(ctx: BotContext, { id, interestIds = [] }: Menu) {
+        await showMessage(ctx, texts.askFilterInterests, interestButtons(await this.users.interests(), interestIds, `find:interest:${id}`));
     }
 
     private async askText(ctx: BotContext, { id }: Menu, problem?: string) {
@@ -171,14 +211,18 @@ export class FindClubs {
         ctx.session = { step: 'search' };
     }
 
-    private async find(ctx: BotContext, { chosen, text }: Choice, userId: string) {
-        const search = await this.more({ chosen, text, clubIds: [], nextCursor: null }, userId);
+    private async find(ctx: BotContext, { chosen, interestIds, text }: Choice, userId: string) {
+        const search = await this.more({ chosen, interestIds, text, clubIds: [], nextCursor: null }, userId);
 
         await this.cache.save(searchKey(ctx.chatId!), search, SEARCH_SECONDS); // also with no clubs, for "Change filter"
 
         if (search.clubIds.length) return this.show(ctx, search, 0, userId);
 
-        const names = [...chosen.map((filter) => texts.filters[filter]), ...(text ? [`“${text}”`] : [])];
+        const names = [
+            ...chosen.map((filter) => texts.filters[filter]),
+            ...(interestIds?.length ? [texts.aboutInterests(await this.namesOf(interestIds))] : []),
+            ...(text ? [`“${text}”`] : []),
+        ];
 
         await showMessage(ctx, texts.noClubs(names), new InlineKeyboard().text(texts.changeFilter, 'find:menu'));
     }
@@ -186,6 +230,7 @@ export class FindClubs {
     private async more(search: Search, userId: string): Promise<Search> {
         const filters: ClubFiltersDto = Object.assign({}, ...search.chosen.map((filter) => FILTERS[filter]));
 
+        if (search.interestIds?.length) filters.interestIds = search.interestIds;
         if (search.text) filters.search = search.text;
         if (search.nextCursor) filters.cursor = search.nextCursor;
 

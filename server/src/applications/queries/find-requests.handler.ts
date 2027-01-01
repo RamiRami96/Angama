@@ -25,12 +25,7 @@ export class FindRequestsHandler implements IQueryHandler<FindRequestsQuery> {
 
 
         const rows = await this.prisma.$queryRaw<RequestRow[]>`
-            SELECT a.id, a."clubId", a.message, a."appliedAt", u.id AS "userId", u.name AS "userName",
-                ARRAY(
-                    SELECT i.name FROM "Interest" i
-                    JOIN "_InterestToUser" iu ON iu."A" = i.id
-                    WHERE iu."B" = u.id
-                ) AS interests
+            SELECT a.id, a.message, a."appliedAt", u.id AS "userId", u.name AS "userName"
             FROM "Application" a
             JOIN "User" u ON u.id = a."userId"
             WHERE a."clubId" = ${clubId} AND a.status = 'pending'
@@ -51,9 +46,10 @@ export class FindRequestsHandler implements IQueryHandler<FindRequestsQuery> {
 
         const { page, nextCursor } = cutPage(rows, pageSize, (row) => row.appliedAt);
 
-        const items = page.map(({ userId: requesterId, userName, interests, appliedAt: _appliedAt, ...request }) => ({
-            ...request,
-            user: { id: requesterId, name: userName, interests },
+        const items = page.map(({ id, message, userId: requesterId, userName }) => ({
+            id,
+            message,
+            user: { id: requesterId, name: userName },
         }))
 
         return { items, nextCursor, total }

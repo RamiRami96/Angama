@@ -1,7 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { maxLength } from 'class-validator';
-import type { Application } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { retryOnConflict } from '../../prisma/retry.js';
 import { TelegramMessages, type TelegramMessage } from '../../telegram/telegram.messages.js';
@@ -15,10 +14,10 @@ export class ApplyToClubHandler implements ICommandHandler<ApplyToClubCommand> {
         private readonly messages: TelegramMessages,
     ) {}
 
-    async execute({ clubId, userId, message }: ApplyToClubCommand): Promise<Application> {
+    async execute({ clubId, userId, message }: ApplyToClubCommand): Promise<void> {
         if (!maxLength(message, MESSAGE_MAX)) throw new BadRequestException(`The message can have up to ${MESSAGE_MAX} characters`);
 
-        const { row, telegram } = await retryOnConflict(() => this.prisma.$transaction(async (tx) => {
+        const telegram = await retryOnConflict(() => this.prisma.$transaction(async (tx) => {
             const clubs = await tx.$queryRaw<{ hostId: string, title: string, hasStarted: boolean, isFull: boolean }[]>`
                 SELECT c."hostId", c.title,
                        c."startsAt" <= (NOW() AT TIME ZONE 'UTC') AS "hasStarted",
@@ -38,11 +37,11 @@ export class ApplyToClubHandler implements ICommandHandler<ApplyToClubCommand> {
             if (club.hasStarted) throw new ClubStartedException();
             if (club.isFull) throw new ClubFullException();
 
-            const rows = await tx.$queryRaw<Application[]>`
+            const rows = await tx.$queryRaw<{ id: string }[]>`
                 INSERT INTO "Application" (id, "userId", "clubId", message)
                 VALUES (gen_random_uuid(), ${userId}, ${clubId}, ${message})
                 ON CONFLICT ("userId", "clubId") DO NOTHING
-                RETURNING *
+                RETURNING id
             `
 
             const row = rows[0];
@@ -53,11 +52,9 @@ export class ApplyToClubHandler implements ICommandHandler<ApplyToClubCommand> {
 
             await this.messages.queue(telegram, tx);
 
-            return { row, telegram };
+            return telegram;
         }));
 
         this.messages.sendNow(telegram);
-
-        return row
     }
 }

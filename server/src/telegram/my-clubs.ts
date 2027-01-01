@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { Composer, InlineKeyboard } from 'grammy';
 import { LeaveClubCommand } from '../applications/commands/leave-club.command.js';
-import type { ClubListItem } from '../clubs/clubs.model.js';
+import type { ClubDetails, ClubListItem } from '../clubs/clubs.model.js';
 import { MeService } from '../me/me.service.js';
 import { Apply } from './apply.js';
 import { answerPress, botNameOf, changeMessage, type BotContext } from './context.js';
@@ -100,7 +100,7 @@ export class MyClubs {
         return { text: [texts.myClubs, ...lines].join('\n\n'), buttons };
     }
 
-    private async open(club: ClubListItem, userId: string, botName: string) {
+    private async open(club: ClubDetails, userId: string, botName: string) {
         if (club.myStatus === 'host') return this.hosted.show(club, userId, botName);
 
         const buttons = new InlineKeyboard();

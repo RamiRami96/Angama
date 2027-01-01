@@ -1,10 +1,13 @@
 import { HttpStatus, INestApplication } from '@nestjs/common';
+import { CommandBus } from '@nestjs/cqrs';
 import { Redis } from 'ioredis';
 import { execFileSync } from 'node:child_process';
 import { CacheService } from '../src/cache/cache.service.js';
+import { EditClubCommand } from '../src/clubs/commands/edit-club.command.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { TelegramUsers } from '../src/telegram/telegram.users.js';
 import { texts } from '../src/telegram/texts.js';
+import { findClubs } from './actions.js';
 import { FakeTelegram, pressUpdate, send, textUpdate, turnBotOn } from './fake-telegram.js';
 import { closeTestApp, createTestApp, resetDb } from './helpers.js';
 
@@ -96,7 +99,7 @@ describe('Telegram find clubs (e2e)', () => {
   it('shows the filters, and then a club in the same message', async () => {
     await addClub('Zebra');
     await say(texts.find);
-    expect(labels()).toEqual([...FILTERS, texts.searchText, texts.showClubs]);
+    expect(labels()).toEqual([...FILTERS, texts.filterInterests, texts.searchText, texts.showClubs]);
 
     await press(data(texts.showClubs));
 
@@ -190,13 +193,89 @@ describe('Telegram find clubs (e2e)', () => {
 
   it('refuses the buttons of an older filter menu', async () => {
     await say(texts.find);
-    const old = [data('Online'), data(texts.searchText), data(texts.showClubs)];
+    const old = [data('Online'), data(texts.filterInterests), data(texts.searchText), data(texts.showClubs)];
     await say(texts.find);
 
     for (const button of old) {
       await press(button);
       expect(lastAnswer()).toBe(texts.oldButton);
     }
+  });
+
+  describe('interests', () => {
+    const about = (...ids: number[]) => ({ interests: { connect: ids.map((id) => ({ id })) } });
+    const choose = async (...names: string[]) => {
+      await press(data(texts.filterInterests));
+      for (const name of names) await press(data(name));
+      await press(data(texts.done));
+    };
+
+    beforeEach(async () => {
+      await addClub('Debate club', about(2));
+      await addClub('Mafia club', { ...about(2, 3), type: 'game', startsAt: new Date(Date.now() + 2 * DAY) });
+      await addClub('English club', { ...about(1), startsAt: new Date(Date.now() + 3 * DAY) });
+      await addClub('Old club', { startsAt: new Date(Date.now() + 4 * DAY) }); // from before clubs had interests
+    });
+
+    it.each([
+      [['Mafia'], ['Mafia club']],
+      [['Mafia', 'Debate'], ['Debate club', 'Mafia club']], // at least one of them, and every club once
+      [['English', 'Mafia'], ['Mafia club', 'English club']],
+      [[], ['Debate club', 'Mafia club', 'English club', 'Old club']],
+    ])('shows clubs about %j', async (names, expected) => {
+      await say(texts.find);
+      await choose(...names);
+      await press(data(texts.showClubs));
+
+      expect(await allTitles()).toEqual(expected);
+    });
+
+    it('works together with the filters and the text, and is kept for Change filter', async () => {
+      await say(texts.find);
+      await press(data('Games'));
+      await choose('Mafia', 'Debate');
+      expect(shown()).toBe(`${texts.chooseFilter}\n\nInterests: Debate, Mafia`);
+      expect(labels()).toContain(on('Games'));
+
+      await press(data(texts.showClubs));
+      expect(await allTitles()).toEqual(['Mafia club']);
+
+      await press(data(texts.changeFilter));
+      await press(data(texts.searchText));
+      await say('chess');
+      expect(telegram.sent.at(-1)!.text).toBe('No clubs match: Games, about Debate or Mafia, “chess”.');
+
+      await press(data(texts.changeFilter));
+      expect(shown()).toBe(`${texts.chooseFilter}\n\nInterests: Debate, Mafia\nText: chess`);
+
+      await say(texts.find);
+      expect(telegram.sent.at(-1)!.text).toBe(texts.chooseFilter);
+    });
+
+    it('marks what is chosen, on any server, and can take it back', async () => {
+      await say(texts.find);
+      await press(data(texts.filterInterests));
+      expect(shown()).toBe(texts.askFilterInterests);
+      const mafia = data('Mafia');
+
+      await press(mafia);
+      await press(mafia, second);
+      expect(labels().filter((label) => label.startsWith('✅'))).toEqual([on('Mafia')]);
+
+      await press(data(on('Mafia')));
+      await press(data(texts.done));
+      expect(shown()).toBe(texts.chooseFilter);
+    });
+
+    it('finds a club by its new interests', async () => {
+      const { id, hostId } = await prisma.club.findFirstOrThrow({ where: { title: 'English club' } });
+      const find = async () => (await findClubs(app, hostId, { interestIds: [5] })).items.map((club) => club.title);
+      expect(await find()).toEqual([]);
+
+      await app.get(CommandBus).execute(new EditClubCommand(id, hostId, { interestIds: [5] }));
+
+      expect(await find()).toEqual(['English club']);
+    });
   });
 
   describe('search by text', () => {
@@ -366,7 +445,7 @@ describe('Telegram find clubs (e2e)', () => {
 
     const menuId = (await redis.get('telegram:filters:42').then((saved) => JSON.parse(saved!))).id;
 
-    for (const wrong of ['find:all', `find:nonsense:${menuId}`, `find:on:${menuId}:constructor`, `find:on:${menuId}`, 'club:next:unknown', `club:back:${id}`, `club:delete:${id}`]) {
+    for (const wrong of ['find:all', `find:nonsense:${menuId}`, `find:on:${menuId}:constructor`, `find:on:${menuId}`, `find:interest:${menuId}:on:999`, `find:interest:${menuId}:nonsense`, `find:interest:1:done`, 'club:next:unknown', `club:back:${id}`, `club:delete:${id}`]) {
       await press(wrong);
       expect(lastAnswer()).toBe(texts.oldButton);
     }
@@ -424,6 +503,8 @@ describe('Telegram find clubs (e2e)', () => {
       run();
       const added = await prisma.club.count() - 1;
       expect(added).toBeGreaterThan(20);
+      expect(await prisma.club.count({ where: { id: { startsWith: 'sample-' }, interests: { none: {} } } })).toBe(0);
+      expect(await prisma.user.count({ where: { id: { startsWith: 'sample-' }, interests: { none: {} } } })).toBe(0);
       await app.get(CacheService).invalidate('clubs');
 
       for (const filters of [[], ...FILTERS.map((filter) => [filter])]) {

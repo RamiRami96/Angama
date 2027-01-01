@@ -1,4 +1,4 @@
-import type { ClubListItem } from '../clubs/clubs.model.js';
+import type { ClubDetails } from '../clubs/clubs.model.js';
 import { botTimeZone, zoneName } from './parse-date.js';
 import { texts } from './texts.js';
 
@@ -20,14 +20,15 @@ export function formatDate(date: Date) {
     return `${part('weekday')} ${part('day')} ${part('month')}${year}, ${part('hour')}:${part('minute')} (${zoneName()})`;
 }
 
-type ShownClub = Pick<ClubListItem,
-    'title' | 'type' | 'language' | 'startsAt' | 'durationMin' | 'place' | 'organizer' | 'seatsTotal' | 'seatsTaken' | 'myStatus' | 'description'>;
+type ShownClub = Pick<ClubDetails,
+    'title' | 'type' | 'language' | 'startsAt' | 'durationMin' | 'place' | 'organizer' | 'seatsTotal' | 'seatsTaken' | 'myStatus' | 'description' | 'interests'>;
 
 export function formatClub(club: ShownClub) {
     return [
         cut(club.title, 100),
         '',
         `${texts.clubType[club.type]} · ${cut(club.language, 50)}`,
+        ...(club.interests.length ? [`Interests: ${club.interests.join(', ')}`] : []), // a club from before this question has none
         `${formatDate(club.startsAt)} · ${club.durationMin} min`,
         `Place: ${cut(club.place, 100)}`,
         `Organizer: ${cut(club.organizer.name, 50)}`,

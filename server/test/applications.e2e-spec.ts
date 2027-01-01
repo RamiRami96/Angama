@@ -2,7 +2,7 @@ import { ForbiddenException, INestApplication, NotFoundException } from '@nestjs
 import {
   AlreadyAppliedException, AlreadyReviewedException, ClubFullException, ClubStartedException, OwnClubException,
 } from '../src/applications/applications.errors.js';
-import { AlreadyHostingException, ClubInPastException } from '../src/clubs/clubs.errors.js';
+import { AlreadyHostingException, ClubInPastException, NoInterestsException } from '../src/clubs/clubs.errors.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { addClub, addUser, answer, applyTo, deleteClub, findClub, findClubs, findRequests, leave, withdraw } from './actions.js';
 import { closeTestApp, createTestApp, resetDb } from './helpers.js';
@@ -48,6 +48,12 @@ describe('Clubs and applications (e2e)', () => {
       expect(await prisma.club.count()).toBe(0);
     });
 
+    it.each([[[]], [[999]]])('refuses a club without a real interest (%j) and keeps nothing', async (interestIds) => {
+      await expect(addClub(app, host, { interestIds })).rejects.toThrow(NoInterestsException);
+
+      expect(await prisma.club.count()).toBe(0);
+    });
+
     it('lets only the host delete the club, and the club is gone afterwards', async () => {
       const club = await addClub(app, host);
 
@@ -62,24 +68,6 @@ describe('Clubs and applications (e2e)', () => {
       await addClub(app, host);
 
       expect((await findClubs(app, guest)).items).toEqual([expect.objectContaining({ myStatus: 'none' })]);
-    });
-  });
-
-  describe('filtering by date', () => {
-    it('includes the whole day, from midnight up to the next midnight', async () => {
-      const times = {
-        before: '2030-01-14T23:59:59.999Z',
-        start: '2030-01-15T00:00:00.000Z',
-        end: '2030-01-15T23:59:59.999Z',
-        after: '2030-01-16T00:00:00.000Z',
-      };
-
-      for (const [title, startsAt] of Object.entries(times)) await addClub(app, await addUser(app), { title, startsAt });
-
-      const titles = async (date?: string) => (await findClubs(app, guest, { date })).items.map((club) => club.title);
-
-      expect(await titles('2030-01-15')).toEqual(['start', 'end']);
-      expect(await titles()).toEqual(['before', 'start', 'end', 'after']);
     });
   });
 
@@ -128,7 +116,7 @@ describe('Clubs and applications (e2e)', () => {
     it('lets the host list pending requests and approve one', async () => {
       expect(await findRequests(app, host, club)).toMatchObject({ total: 1, items: [{ id: request, user: { id: guest, name: 'Guesty' } }] });
 
-      expect((await answer(app, host, request, 'approved')).status).toBe('approved');
+      await answer(app, host, request, 'approved');
       expect(await findClub(app, guest, club)).toMatchObject({ seatsTaken: 1, myStatus: 'approved' });
     });
 

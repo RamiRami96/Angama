@@ -1,11 +1,11 @@
 import { HttpStatus, INestApplication } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
-import { ApplyToClubCommand } from '../src/applications/commands/apply-to-club.command.js';
 import { ReviewRequestCommand } from '../src/applications/commands/review-request.command.js';
 import { CacheService } from '../src/cache/cache.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { TelegramUsers } from '../src/telegram/telegram.users.js';
 import { texts } from '../src/telegram/texts.js';
+import { applyTo } from './actions.js';
 import { FakeTelegram, pressUpdate, send, turnBotOn } from './fake-telegram.js';
 import { closeTestApp, createTestApp, resetDb } from './helpers.js';
 
@@ -53,6 +53,8 @@ describe('Telegram approve and decline (e2e)', () => {
   const press = (data: string, chatId = HOST, server = app) => send(server, pressUpdate(data, chatId)).expect(HttpStatus.OK);
   const labels = () => telegram.buttons.map(({ text }) => text);
   const shown = () => telegram.bodies('editMessageText').at(-1)?.text;
+  // Not labels(): a message to the guest can arrive after the change, and it has no buttons.
+  const shownLabels = () => telegram.bodies('editMessageText').at(-1)?.reply_markup?.inline_keyboard?.flat().map(({ text }) => text);
   const lastAnswer = () => telegram.bodies('answerCallbackQuery').at(-1)?.text;
   const toldTo = (chatId: number) => telegram.sent.filter((body) => body.chat_id === chatId).map(({ text }) => text);
   const statusOf = async (id: string) => (await prisma.application.findUnique({ where: { id } }))?.status;
@@ -61,7 +63,7 @@ describe('Telegram approve and decline (e2e)', () => {
   const applyAs = async (chatId: number, name: string) => {
     const user = await addUser(chatId, name);
     const before = toldTo(HOST).length;
-    const { id } = await app.get(CommandBus).execute(new ApplyToClubCommand(clubId, user.id, 'Hello <b>there</b>'));
+    const { id } = await applyTo(app, user.id, clubId, 'Hello <b>there</b>');
     await vi.waitFor(() => expect(toldTo(HOST)).toHaveLength(before + 1));
 
     return id;
@@ -76,7 +78,7 @@ describe('Telegram approve and decline (e2e)', () => {
 
     expect(await statusOf(id)).toBe('approved');
     expect(shown()).toMatch(new RegExp(`Dana[^]*${texts.decision.approved}$`));
-    expect(labels()).toEqual([texts.toRequests]);
+    expect(shownLabels()).toEqual([texts.toRequests]);
     await vi.waitFor(() => expect(toldTo(101)).toEqual([texts.messages.request_approved('Zebra')]));
   });
 
@@ -127,7 +129,7 @@ describe('Telegram approve and decline (e2e)', () => {
     await press(`request:approve:${other}`);
     expect(lastAnswer()).toBe(texts.clubFull);
     expect(shown()).toContain('No free seats');
-    expect(labels()).toEqual([texts.approve, texts.decline, texts.toRequests]);
+    expect(shownLabels()).toEqual([texts.approve, texts.decline, texts.toRequests]);
 
     await press(`request:decline:${other}`);
     expect(await statusOf(other)).toBe('declined');

@@ -30,7 +30,7 @@ export class MeService {
 
         const me = rows[0];
 
-        if (!me) throw new UnauthorizedException('Log in first');
+        if (!me) throw new UnauthorizedException('This user no longer exists');
 
         return me
     }
@@ -88,21 +88,18 @@ export class MeService {
             DELETE FROM "User" WHERE id = ${userId} RETURNING id
         `)
 
-        if (!deleted[0]) throw new UnauthorizedException('Log in first');
+        if (!deleted[0]) throw new UnauthorizedException('This user no longer exists');
 
         await this.cache.invalidate(CLUBS_CACHE);
     }
 
     async findAllApplications(userId: string) {
         const rows = await this.prisma.$queryRaw<ApplicationRow[]>`
-            SELECT a.id AS "applicationId", a.status, a.message,
+            SELECT a.id AS "applicationId", a.status,
                 c.id, c.type, c.title, c.description, c."startsAt", c."durationMin",
-                c.place, c.language, c.level, c."seatsTotal",
+                c.place, c.language, c."seatsTotal",
                 (SELECT CAST(COUNT(*) AS integer) FROM "Application" x
                     WHERE x."clubId" = c.id AND x.status = 'approved') AS "seatsTaken",
-                ARRAY(SELECT i.name FROM "_ClubToInterest" ci
-                    JOIN "Interest" i ON i.id = ci."B"
-                    WHERE ci."A" = c.id ORDER BY i.name) AS interests,
                 u.id AS "organizerId",
                 u.name AS "organizerName",
                 a.status AS "myStatus"
@@ -113,10 +110,9 @@ export class MeService {
             ORDER BY a."appliedAt" DESC
         `
 
-        return rows.map(({ applicationId, status, message, organizerId, organizerName, ...club }) => ({
+        return rows.map(({ applicationId, status, organizerId, organizerName, ...club }) => ({
             id: applicationId,
             status,
-            message,
             club: { ...club, organizer: { id: organizerId, name: organizerName } },
         }))
     }

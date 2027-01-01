@@ -3,7 +3,6 @@ import { CommandBus } from '@nestjs/cqrs';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { connect } from 'amqplib';
 import { randomUUID } from 'node:crypto';
-import { ApplyToClubCommand } from '../src/applications/commands/apply-to-club.command.js';
 import { LeaveClubCommand } from '../src/applications/commands/leave-club.command.js';
 import { RemoveMemberCommand } from '../src/applications/commands/remove-member.command.js';
 import { ReviewRequestCommand } from '../src/applications/commands/review-request.command.js';
@@ -19,6 +18,7 @@ import { Reminders } from '../src/telegram/reminders.js';
 import { TelegramUsers } from '../src/telegram/telegram.users.js';
 import { texts } from '../src/telegram/texts.js';
 import { WorkerModule } from '../src/worker.module.js';
+import { applyTo } from './actions.js';
 import { catchSentryEvents, stopSentry } from './fake-sentry.js';
 import { FakeTelegram, TOKEN, turnBotOn } from './fake-telegram.js';
 import { closeTestApp, createTestApp, resetDb } from './helpers.js';
@@ -114,7 +114,7 @@ describe('Messages from the bot (e2e, needs RabbitMQ on localhost:5672)', () => 
     vi.restoreAllMocks();
   });
 
-  const applyNow = () => commands.execute(new ApplyToClubCommand(clubId, guestId, 'Hi'));
+  const applyNow = () => applyTo(app, guestId, clubId, 'Hi');
   const texted = () => telegram.sent.map(({ chat_id, text }) => ({ chat_id, text }));
   const processed = (count: number) => vi.waitFor(async () => {
     const sent = await prisma.outbox.findMany({ where: { queue: TELEGRAM_QUEUE } });

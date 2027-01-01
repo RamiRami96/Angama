@@ -5,7 +5,7 @@ import { ApplyToClubCommand } from './apply-to-club.command.js';
 import { ApplyToClubHandler } from './apply-to-club.handler.js';
 
 describe('ApplyToClubHandler', () => {
-  const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
+  const prisma = { $queryRaw: vi.fn(), $transaction: vi.fn() };
   const messages = { queue: vi.fn(), sendNow: vi.fn() };
   let handler: ApplyToClubHandler;
 
@@ -60,13 +60,13 @@ describe('ApplyToClubHandler', () => {
       await expect(handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'))).rejects.toThrow('You already applied');
     });
 
-    it('returns the created application', async () => {
-      const application = { id: 'a1', userId: 'u1', clubId: 'c1', message: 'hi', status: 'pending' };
+    it('saves the request with its message', async () => {
       prisma.$queryRaw
         .mockResolvedValueOnce([{ hostId: 'host', title: 'Chess', isFull: false }])
-        .mockResolvedValueOnce([application]);
+        .mockResolvedValueOnce([{ id: 'a1' }]);
 
-      await expect(handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'))).resolves.toEqual(application);
+      await handler.execute(new ApplyToClubCommand('c1', 'u1', 'hi'));
+
       expect(valuesOf(1)).toEqual(['u1', 'c1', 'hi']);
     });
 

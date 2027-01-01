@@ -27,7 +27,7 @@ export const addClub = (app: INestApplication, hostId: string, overrides: Partia
     seatsTotal: 5,
     language: 'English',
     place: 'Online',
-    interests: ['English'],
+    interestIds: [1],
     ...overrides,
   }));
 
@@ -40,8 +40,12 @@ export const findClub = (app: INestApplication, userId: string, clubId: string) 
 export const findClubs = (app: INestApplication, userId: string, filters: ClubFiltersDto = {}) =>
   app.get(QueryBus).execute(new FindClubsQuery(filters, userId));
 
-export const applyTo = (app: INestApplication, userId: string, clubId: string) =>
-  app.get(CommandBus).execute(new ApplyToClubCommand(clubId, userId, 'Please let me in'));
+// Returns the saved request.
+export const applyTo = async (app: INestApplication, userId: string, clubId: string, message = 'Please let me in') => {
+  await app.get(CommandBus).execute(new ApplyToClubCommand(clubId, userId, message));
+
+  return app.get(PrismaService).application.findUniqueOrThrow({ where: { userId_clubId: { userId, clubId } } });
+};
 
 export const withdraw = (app: INestApplication, userId: string, requestId: string) =>
   app.get(CommandBus).execute(new WithdrawApplicationCommand(requestId, userId));

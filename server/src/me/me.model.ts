@@ -11,5 +11,4 @@ export type MeRow = {
 export type ApplicationRow = ClubRow & {
     applicationId: string;
     status: string;
-    message: string;
 }

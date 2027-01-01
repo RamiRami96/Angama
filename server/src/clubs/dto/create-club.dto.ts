@@ -10,5 +10,5 @@ export type CreateClubDto = {
     seatsTotal: number;
     language: string;
     place: string;
-    interests: string[]; // names that do not exist are ignored
+    interestIds: number[]; // at least one
 };

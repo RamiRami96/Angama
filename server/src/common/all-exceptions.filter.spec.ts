@@ -28,13 +28,6 @@ describe('AllExceptionsFilter', () => {
     expect(error).not.toHaveBeenCalled();
   });
 
-  it('keeps the list of messages from validation errors', () => {
-    const { status, body } = catchWith(new HttpException({ statusCode: 400, message: ['email must be an email'], error: 'Bad Request' }, 400));
-
-    expect(status).toBe(400);
-    expect(body.message).toEqual(['email must be an email']);
-  });
-
   it('handles an HttpException that has a plain string as its response', () => {
     const { body } = catchWith(new HttpException('Teapot', 418));
 

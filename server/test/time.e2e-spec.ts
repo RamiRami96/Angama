@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { PrismaService } from '../src/prisma/prisma.service.js';
 import { addClub, addUser, answer, applyTo } from './actions.js';
 import { closeTestApp, createTestApp, resetDb } from './helpers.js';
 
@@ -20,7 +21,8 @@ describe('Saved times (e2e)', () => {
 
   it('are the real time for an application and its answer', async () => {
     const application = await applyTo(app, guest, await addClub(app, host));
-    const answered = await answer(app, host, application.id, 'approved');
+    await answer(app, host, application.id, 'approved');
+    const answered = await app.get(PrismaService).application.findUniqueOrThrow({ where: { id: application.id } });
 
     expect(secondsAgo(application.appliedAt)).toBeLessThan(60);
     expect(secondsAgo(answered.reviewedAt)).toBeLessThan(60);

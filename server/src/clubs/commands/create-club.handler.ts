@@ -1,7 +1,7 @@
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { CacheService, CLUBS_CACHE } from '../../cache/cache.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { AlreadyHostingException, ClubInPastException } from '../clubs.errors.js';
+import { AlreadyHostingException, ClubInPastException, NoInterestsException } from '../clubs.errors.js';
 import { CreateClubCommand } from './create-club.command.js';
 
 @CommandHandler(CreateClubCommand)
@@ -16,7 +16,7 @@ export class CreateClubHandler implements ICommandHandler<CreateClubCommand> {
 
         const clubId = await this.prisma.$transaction(async (tx) => {
             const rows = await tx.$queryRaw<{ id: string }[]>`
-                INSERT INTO "Club" 
+                INSERT INTO "Club"
                     (id, "hostId", type, title, description, "startsAt", "durationMin", place, language, "seatsTotal")
                 VALUES
                     (gen_random_uuid(), ${userId}, ${dto.type}, ${dto.title}, ${dto.description}, ${new Date(dto.startsAt)}, ${dto.durationMin}, ${dto.place}, ${dto.language}, ${dto.seatsTotal})
@@ -24,20 +24,18 @@ export class CreateClubHandler implements ICommandHandler<CreateClubCommand> {
                 RETURNING id
             `
 
-            const row = rows[0];
+            if (!rows[0]) throw new AlreadyHostingException();
 
-            if (!row) throw new AlreadyHostingException()
+            const { id } = rows[0];
+            const linked = await tx.$executeRaw`
+                INSERT INTO "_ClubToInterest" ("A", "B")
+                SELECT ${id}, id FROM "Interest" WHERE id = ANY(${dto.interestIds})
+            `
 
-            if (dto.interests.length) {
-                await tx.$executeRaw`
-                    INSERT INTO "_ClubToInterest" ("A", "B")
-                    SELECT ${row.id}, id FROM "Interest"
-                    WHERE name = ANY(${dto.interests})
-                `
-            }
+            if (!linked) throw new NoInterestsException(); // the club is not kept either
 
-            return row.id
-        })
+            return id;
+        });
 
         await this.cache.invalidate(CLUBS_CACHE);
 

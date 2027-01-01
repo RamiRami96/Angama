@@ -319,7 +319,7 @@ describe('Telegram manage a hosted club (e2e)', () => {
       await vi.waitFor(() => expect(telegram.sent.filter((body) => body.chat_id === 43).map(({ text }) => text)).toEqual([texts.messages.club_deleted('Zebra')]));
 
       await say(texts.host);
-      expect(shown()).toContain('Step 1 of 8');
+      expect(shown()).toContain('Step 1 of 9');
     });
 
     it('closes a finished club without telling anybody', async () => {

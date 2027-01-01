@@ -8,7 +8,7 @@ describe('Health check (e2e)', () => {
   beforeAll(async () => { app = await createTestApp(); });
   afterAll(() => closeTestApp(app));
 
-  it.each(['/live', '/ready', '/health'])('answers 200 on %s without a token or a version', async (path) => {
+  it.each(['/live', '/ready'])('answers 200 on %s', async (path) => {
     const res = await request(app.getHttpServer()).get(path).expect(HttpStatus.OK);
 
     expect(res.body).toEqual({ status: 'ok' });

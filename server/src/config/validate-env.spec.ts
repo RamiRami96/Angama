@@ -4,7 +4,7 @@ describe('validateEnv', () => {
   const env = { DATABASE_URL: 'postgresql://x' };
 
   it('accepts the required variables and returns them', () => {
-    expect(validateEnv(env)).toBe(env);
+    expect(validateEnv(env, ['DATABASE_URL'])).toBe(env);
   });
 
   it('names the missing variables, and treats an empty value as missing', () => {

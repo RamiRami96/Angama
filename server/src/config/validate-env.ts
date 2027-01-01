@@ -1,4 +1,4 @@
-export function validateEnv(env: Record<string, unknown>, required = ['DATABASE_URL']) {
+export function validateEnv(env: Record<string, unknown>, required: string[]) {
     const missing = required.filter((name) => !env[name]);
 
     if (missing.length) throw new Error(`Missing environment variables: ${missing.join(', ')}`);

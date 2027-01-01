@@ -16,6 +16,7 @@ const clubs = Array.from({ length: 25 }, (_, i) => {
     return {
         type: game ? 'game' : 'speaking',
         title: `${game ? 'Mafia night' : 'Speaking club'} ${i + 1}`,
+        interest: game ? 'Mafia' : 'English',
         description: game ? 'We play and explain the rules to new players.' : 'We talk about a new topic every time.',
         startsAt: new Date(Date.now() + (i + 1) * 12 * HOUR),
         durationMin: [60, 90, 120][i % 3],
@@ -40,7 +41,10 @@ try {
     await db.query(`DELETE FROM "User" WHERE id LIKE 'sample-user-%'`); // their clubs and requests go with them
 
     if (!args.length) {
-        for (const i of clubs.keys()) await db.query('INSERT INTO "User" (id, name) VALUES ($1, $2)', [`sample-user-${i}`, `Sample host ${i + 1}`]);
+        for (const [i, { interest }] of clubs.entries()) {
+            await db.query('INSERT INTO "User" (id, name) VALUES ($1, $2)', [`sample-user-${i}`, `Sample host ${i + 1}`]);
+            await db.query('INSERT INTO "_InterestToUser" ("A", "B") SELECT id, $1 FROM "Interest" WHERE name = $2', [`sample-user-${i}`, interest]);
+        }
 
         for (const [i, club] of clubs.entries()) {
             await db.query(
@@ -49,6 +53,8 @@ try {
                 [`sample-club-${i}`, `sample-user-${i}`, club.type, club.title, club.description, club.startsAt.toISOString(),
                     club.durationMin, club.place, club.language, club.seatsTotal],
             );
+
+            await db.query('INSERT INTO "_ClubToInterest" ("A", "B") SELECT $1, id FROM "Interest" WHERE name = $2', [`sample-club-${i}`, club.interest]);
 
             for (let n = 1; n <= club.members; n++) {
                 await db.query(

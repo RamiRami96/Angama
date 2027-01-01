@@ -4,10 +4,8 @@ import { WithdrawApplicationCommand } from './withdraw-application.command.js';
 import { WithdrawApplicationHandler } from './withdraw-application.handler.js';
 
 describe('WithdrawApplicationHandler', () => {
-  const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() };
+  const prisma = { $executeRaw: vi.fn() };
   let handler: WithdrawApplicationHandler;
-
-  const valuesOf = (call: number) => prisma.$queryRaw.mock.calls[call].slice(1);
 
   beforeEach(() => {
     vi.resetAllMocks();
@@ -16,16 +14,17 @@ describe('WithdrawApplicationHandler', () => {
 
   describe('execute', () => {
     it('throws 404 when nothing was deleted (not yours, not pending or unknown)', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([]);
+      prisma.$executeRaw.mockResolvedValueOnce(0);
 
       await expect(handler.execute(new WithdrawApplicationCommand('a1', 'u1'))).rejects.toThrow(NotFoundException);
     });
 
-    it('returns the deleted application', async () => {
-      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'a1' }]);
+    it('deletes only your own application', async () => {
+      prisma.$executeRaw.mockResolvedValueOnce(1);
 
-      await expect(handler.execute(new WithdrawApplicationCommand('a1', 'u1'))).resolves.toEqual({ id: 'a1' });
-      expect(valuesOf(0)).toEqual(['a1', 'u1']);
+      await handler.execute(new WithdrawApplicationCommand('a1', 'u1'));
+
+      expect(prisma.$executeRaw.mock.calls[0].slice(1)).toEqual(['a1', 'u1']);
     });
   });
 });

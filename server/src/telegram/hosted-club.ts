@@ -6,7 +6,7 @@ import { RemoveMemberCommand } from '../applications/commands/remove-member.comm
 import { FindMembersQuery } from '../applications/queries/find-members.query.js';
 import { FindRequestsQuery } from '../applications/queries/find-requests.query.js';
 import { RequestDetailsService, type RequestDetails } from '../applications/request-details.js';
-import type { ClubListItem } from '../clubs/clubs.model.js';
+import type { ClubDetails } from '../clubs/clubs.model.js';
 import { DeleteClubCommand } from '../clubs/commands/delete-club.command.js';
 import { encodeCursor } from '../common/cursor.js';
 import { answerPress, changeMessage, type BotContext } from './context.js';
@@ -57,7 +57,7 @@ export class HostedClub {
     }
 
     // The club with everything its host can do.
-    async show(club: ClubListItem, userId: string, botName: string): Promise<View> {
+    async show(club: ClubDetails, userId: string, botName: string): Promise<View> {
         const { total } = await this.queries.execute(new FindRequestsQuery(club.id, userId, undefined));
 
         const buttons = new InlineKeyboard()

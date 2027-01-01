@@ -62,7 +62,7 @@ describe('Outbox (e2e, needs RabbitMQ on localhost:5672)', () => {
   it('hands waiting rows to RabbitMQ and marks them published', async () => {
     const received: unknown[] = [];
     await queueService.consume(queue, async (message) => { received.push(message); });
-    await outbox.add(queue, { to: 'a@x.io' });
+    await outbox.add(queue, { to: 'a@x.io' }, prisma);
 
     await relay.relay();
 
@@ -73,7 +73,7 @@ describe('Outbox (e2e, needs RabbitMQ on localhost:5672)', () => {
   it('keeps rows while RabbitMQ is unreachable and sends them once it is back', async () => {
     const received: unknown[] = [];
     await queueService.consume(queue, async (message) => { received.push(message); });
-    await outbox.add(queue, { n: 1 });
+    await outbox.add(queue, { n: 1 }, prisma);
 
     vi.stubEnv('RABBITMQ_URL', 'amqp://localhost:5999');
     const offline = new OutboxRelay(prisma, new QueueService());

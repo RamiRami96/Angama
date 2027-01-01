@@ -9,7 +9,7 @@ export type Db = Pick<PrismaClient, '$executeRaw'>;
 export class OutboxService {
     constructor(private readonly prisma: PrismaService) {}
 
-    add(queue: string, data: object, db: Db = this.prisma) {
+    add(queue: string, data: object, db: Db) {
         const carrier: Record<string, string> = {};
 
         propagation.inject(context.active(), carrier);
