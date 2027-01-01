@@ -1,5 +1,8 @@
 import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import { AppModule } from '../src/app.module.js';
+import { setupApp } from '../src/app.setup.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { authHeader, closeTestApp, createTestApp, registerUser, resetDb } from './helpers.js';
 
@@ -55,5 +58,28 @@ describe('Auth (e2e)', () => {
   it('refuses /me without a token or with a broken one', async () => {
     await request(app.getHttpServer()).get('/v1/me').expect(401);
     await request(app.getHttpServer()).get('/v1/me').set(authHeader('garbage')).expect(401);
+  });
+
+  it('queues the verification mail in the same transaction as the new user, and the API never talks to RabbitMQ', async () => {
+    const prisma = app.get(PrismaService);
+    await prisma.$executeRaw`DELETE FROM "Outbox"`;
+    const body = { name: 'Outbox Test', email: 'outbox@test.dev', password: 'password123', interests: ['English'] };
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile(); // with the real mail service
+    const realApp = moduleRef.createNestApplication({ logger: false });
+    setupApp(realApp);
+    await realApp.listen(0);
+    vi.stubEnv('RABBITMQ_URL', 'amqp://localhost:5999'); // nothing listens here
+
+    try {
+      await request(realApp.getHttpServer()).post('/v1/auth/register').send(body).expect(200);
+      await request(realApp.getHttpServer()).post('/v1/auth/register').send(body).expect(409);
+
+      const mails = await prisma.$queryRaw<{ payload: { to: string } }[]>`SELECT payload FROM "Outbox" WHERE queue = 'mail'`;
+      expect(mails.map((mail) => mail.payload.to)).toEqual([body.email]);
+    } finally {
+      vi.unstubAllEnvs();
+      await prisma.$executeRaw`DELETE FROM "Outbox"`;
+      await closeTestApp(realApp);
+    }
   });
 });

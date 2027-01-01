@@ -10,7 +10,7 @@ describe('Security (e2e)', () => {
     afterAll(() => closeTestApp(app));
 
     it('sets the security headers from helmet and hides the framework name', async () => {
-      const res = await request(app.getHttpServer()).get('/').expect(HttpStatus.OK);
+      const res = await request(app.getHttpServer()).get('/live').expect(HttpStatus.OK);
 
       expect(res.headers['x-powered-by']).toBeUndefined();
       expect(res.headers['x-content-type-options']).toBe('nosniff');
@@ -25,7 +25,7 @@ describe('Security (e2e)', () => {
     });
 
     it('sets the headers on error responses too', async () => {
-      const res = await request(app.getHttpServer()).get('/v1/me').expect(HttpStatus.UNAUTHORIZED);
+      const res = await request(app.getHttpServer()).get('/no-such-path').expect(HttpStatus.NOT_FOUND);
 
       expect(res.headers['x-content-type-options']).toBe('nosniff');
     });

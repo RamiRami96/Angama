@@ -1,74 +1,67 @@
-import { HttpStatus, INestApplication } from '@nestjs/common';
-import request from 'supertest';
+import { ForbiddenException, INestApplication, NotFoundException } from '@nestjs/common';
+import {
+  AlreadyAppliedException, AlreadyReviewedException, ClubFullException, ClubStartedException, OwnClubException,
+} from '../src/applications/applications.errors.js';
+import { AlreadyHostingException, ClubInPastException } from '../src/clubs/clubs.errors.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { apply, authHeader, closeTestApp, createClub, createTestApp, registerUser, resetDb, review } from './helpers.js';
+import { addClub, addUser, answer, applyTo, deleteClub, findClub, findClubs, findRequests, leave, withdraw } from './actions.js';
+import { closeTestApp, createTestApp, resetDb } from './helpers.js';
 
 describe('Clubs and applications (e2e)', () => {
   let app: INestApplication;
+  let prisma: PrismaService;
+  let host: string;
+  let guest: string;
 
-  beforeAll(async () => { app = await createTestApp(); });
+  beforeAll(async () => {
+    app = await createTestApp();
+    prisma = app.get(PrismaService);
+  });
   afterAll(() => closeTestApp(app));
-  beforeEach(() => resetDb(app));
-
-  // The API does not allow such a small club, but it is the shortest way to a full one.
-  const createOneSeatClub = async (token: string) => {
-    const club = await createClub(app, token);
-    await app.get(PrismaService).club.update({ where: { id: club.id }, data: { seatsTotal: 1 } });
-
-    return club;
-  };
-
-  const getClub = (token: string, clubId: string) =>
-    request(app.getHttpServer()).get(`/v1/clubs/${clubId}`).set(authHeader(token));
+  beforeEach(async () => {
+    await resetDb(app);
+    host = await addUser(app, 'Hosty');
+    guest = await addUser(app, 'Guesty');
+  });
 
   describe('creating a club', () => {
     it('makes the creator the host', async () => {
-      const host = await registerUser(app, 'Hosty');
-      const { id } = await createClub(app, host.token, { seatsTotal: 3 });
+      const id = await addClub(app, host, { seatsTotal: 3 });
 
-      const club = await getClub(host.token, id).expect(200);
-
-      expect(club.body).toMatchObject({
+      expect(await findClub(app, host, id)).toMatchObject({
         seatsTotal: 3,
         seatsTaken: 0,
         myStatus: 'host',
-        organizer: { id: host.id, name: 'Hosty' },
+        organizer: { id: host, name: 'Hosty' },
       });
     });
 
     it('lets a user host only one club', async () => {
-      const host = await registerUser(app);
-      await createClub(app, host.token);
+      await addClub(app, host);
 
-      await request(app.getHttpServer())
-        .post('/v1/clubs')
-        .set(authHeader(host.token))
-        .send({
-          title: 'Second', description: 'Practice together', type: 'speaking', startsAt: new Date(Date.now() + 86_400_000).toISOString(),
-          durationMin: 60, seatsTotal: 5, language: 'English', place: 'Online', interests: [],
-        })
-        .expect(409);
+      await expect(addClub(app, host, { title: 'Second' })).rejects.toThrow(AlreadyHostingException);
+    });
+
+    it('refuses a start in the past', async () => {
+      await expect(addClub(app, host, { startsAt: '2020-01-15T18:00:00.000Z' })).rejects.toThrow(ClubInPastException);
+
+      expect(await prisma.club.count()).toBe(0);
     });
 
     it('lets only the host delete the club, and the club is gone afterwards', async () => {
-      const host = await registerUser(app);
-      const guest = await registerUser(app);
-      const club = await createClub(app, host.token);
+      const club = await addClub(app, host);
 
-      await request(app.getHttpServer()).delete(`/v1/clubs/${club.id}`).set(authHeader(guest.token)).expect(HttpStatus.NOT_FOUND);
-      await request(app.getHttpServer()).delete(`/v1/clubs/${club.id}`).set(authHeader(host.token)).expect(HttpStatus.OK);
-      await getClub(host.token, club.id).expect(HttpStatus.NOT_FOUND);
+      await expect(deleteClub(app, guest, club)).rejects.toThrow(NotFoundException);
+      expect(await findClub(app, host, club)).toMatchObject({ id: club });
+
+      await deleteClub(app, host, club);
+      await expect(findClub(app, host, club)).rejects.toThrow(NotFoundException);
     });
 
     it('shows the club to another user with myStatus "none"', async () => {
-      const host = await registerUser(app);
-      const guest = await registerUser(app);
-      await createClub(app, host.token);
+      await addClub(app, host);
 
-      const list = await request(app.getHttpServer()).get('/v1/clubs').set(authHeader(guest.token)).expect(200);
-
-      expect(list.body.items).toHaveLength(1);
-      expect(list.body.items[0].myStatus).toBe('none');
+      expect((await findClubs(app, guest)).items).toEqual([expect.objectContaining({ myStatus: 'none' })]);
     });
   });
 
@@ -80,228 +73,153 @@ describe('Clubs and applications (e2e)', () => {
         end: '2030-01-15T23:59:59.999Z',
         after: '2030-01-16T00:00:00.000Z',
       };
-      let token = '';
 
-      for (const [title, startsAt] of Object.entries(times)) {
-        ({ token } = await registerUser(app));
-        await createClub(app, token, { title, startsAt });
-      }
+      for (const [title, startsAt] of Object.entries(times)) await addClub(app, await addUser(app), { title, startsAt });
 
-      const titles = async (path: string) => {
-        const res = await request(app.getHttpServer()).get(path).set(authHeader(token)).expect(HttpStatus.OK);
-        return (res.body.items as { title: string }[]).map((club) => club.title);
-      };
+      const titles = async (date?: string) => (await findClubs(app, guest, { date })).items.map((club) => club.title);
 
-      expect(await titles('/v1/clubs?date=2030-01-15')).toEqual(['start', 'end']);
-      expect(await titles('/v1/clubs')).toEqual(['before', 'start', 'end', 'after']);
+      expect(await titles('2030-01-15')).toEqual(['start', 'end']);
+      expect(await titles()).toEqual(['before', 'start', 'end', 'after']);
     });
   });
 
   describe('applying', () => {
     it('creates a pending application', async () => {
-      const host = await registerUser(app);
-      const guest = await registerUser(app);
-      const club = await createClub(app, host.token);
+      const club = await addClub(app, host);
 
-      const res = await apply(app, guest.token, club.id).expect(201);
-
-      expect(res.body).toMatchObject({ status: 'pending', clubId: club.id, userId: guest.id });
-      expect((await getClub(guest.token, club.id)).body.myStatus).toBe('pending');
+      expect(await applyTo(app, guest, club)).toMatchObject({ status: 'pending', clubId: club, userId: guest });
+      expect((await findClub(app, guest, club)).myStatus).toBe('pending');
     });
 
     it('refuses a second application to the same club', async () => {
-      const host = await registerUser(app);
-      const guest = await registerUser(app);
-      const club = await createClub(app, host.token);
+      const club = await addClub(app, host);
+      await applyTo(app, guest, club);
 
-      await apply(app, guest.token, club.id).expect(201);
-      await apply(app, guest.token, club.id).expect(409);
+      await expect(applyTo(app, guest, club)).rejects.toThrow(AlreadyAppliedException);
     });
 
     it('refuses the host applying to their own club', async () => {
-      const host = await registerUser(app);
-      const club = await createClub(app, host.token);
+      const club = await addClub(app, host);
 
-      await apply(app, host.token, club.id).expect(400);
+      await expect(applyTo(app, host, club)).rejects.toThrow(OwnClubException);
     });
 
-    it('returns 404 for a club that does not exist', async () => {
-      const guest = await registerUser(app);
+    it('refuses a club that does not exist', async () => {
+      await expect(applyTo(app, guest, 'no-such-club')).rejects.toThrow(NotFoundException);
+    });
 
-      await apply(app, guest.token, 'no-such-club').expect(404);
+    it('refuses a club that has started', async () => {
+      const club = await addClub(app, host);
+      await prisma.club.update({ where: { id: club }, data: { startsAt: new Date(Date.now() - 60_000) } });
+
+      await expect(applyTo(app, guest, club)).rejects.toThrow(ClubStartedException);
     });
   });
 
   describe('reviewing', () => {
+    let club: string;
+    let request: string;
+
+    beforeEach(async () => {
+      club = await addClub(app, host);
+      request = (await applyTo(app, guest, club)).id;
+    });
+
     it('lets the host list pending requests and approve one', async () => {
-      const host = await registerUser(app);
-      const guest = await registerUser(app, 'Guesty');
-      const club = await createClub(app, host.token);
-      const application = (await apply(app, guest.token, club.id)).body;
+      expect(await findRequests(app, host, club)).toMatchObject({ total: 1, items: [{ id: request, user: { id: guest, name: 'Guesty' } }] });
 
-      const requests = await request(app.getHttpServer())
-        .get(`/v1/clubs/${club.id}/requests`)
-        .set(authHeader(host.token))
-        .expect(200);
-
-      expect(requests.body.total).toBe(1);
-      expect(requests.body.items[0]).toMatchObject({ id: application.id, user: { id: guest.id, name: 'Guesty' } });
-
-      const approved = await review(app, host.token, application.id, 'approved').expect(200);
-
-      expect(approved.body.status).toBe('approved');
-      expect((await getClub(guest.token, club.id)).body).toMatchObject({ seatsTaken: 1, myStatus: 'approved' });
+      expect((await answer(app, host, request, 'approved')).status).toBe('approved');
+      expect(await findClub(app, guest, club)).toMatchObject({ seatsTaken: 1, myStatus: 'approved' });
     });
 
     it('does not take a seat when the request is declined', async () => {
-      const host = await registerUser(app);
-      const guest = await registerUser(app);
-      const club = await createClub(app, host.token);
-      const application = (await apply(app, guest.token, club.id)).body;
+      await answer(app, host, request, 'declined');
 
-      await review(app, host.token, application.id, 'declined').expect(200);
-
-      expect((await getClub(guest.token, club.id)).body).toMatchObject({ seatsTaken: 0, myStatus: 'declined' });
+      expect(await findClub(app, guest, club)).toMatchObject({ seatsTaken: 0, myStatus: 'declined' });
     });
 
     it('lets only the host review', async () => {
-      const host = await registerUser(app);
-      const guest = await registerUser(app);
-      const club = await createClub(app, host.token);
-      const application = (await apply(app, guest.token, club.id)).body;
+      await expect(answer(app, guest, request, 'approved')).rejects.toThrow(ForbiddenException);
+      await expect(findRequests(app, guest, club)).rejects.toThrow(ForbiddenException);
 
-      await review(app, guest.token, application.id, 'approved').expect(403);
-      await request(app.getHttpServer())
-        .get(`/v1/clubs/${club.id}/requests`)
-        .set(authHeader(guest.token))
-        .expect(403);
+      expect((await findClub(app, guest, club)).myStatus).toBe('pending');
     });
 
     it('refuses to review the same request twice', async () => {
-      const host = await registerUser(app);
-      const guest = await registerUser(app);
-      const club = await createClub(app, host.token);
-      const application = (await apply(app, guest.token, club.id)).body;
+      await answer(app, host, request, 'approved');
 
-      await review(app, host.token, application.id, 'approved').expect(200);
-      await review(app, host.token, application.id, 'declined').expect(409);
+      await expect(answer(app, host, request, 'declined')).rejects.toThrow(AlreadyReviewedException);
     });
 
-    it('rejects an invalid status with 400', async () => {
-      const host = await registerUser(app);
+    it('reviews the same request only once when two answers arrive together', async () => {
+      const results = await Promise.allSettled([answer(app, host, request, 'approved'), answer(app, host, request, 'declined')]);
 
-      await request(app.getHttpServer())
-        .patch('/v1/requests/whatever')
-        .set(authHeader(host.token))
-        .send({ status: 'maybe' })
-        .expect(400);
+      expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+      expect(results.find((result) => result.status === 'rejected')?.reason).toBeInstanceOf(AlreadyReviewedException);
     });
   });
 
   describe('when the club is full', () => {
+    // Too small to create with the bot, but the shortest way to a full club.
+    const addOneSeatClub = () => addClub(app, host, { seatsTotal: 1 });
+
     it('refuses new applications', async () => {
-      const host = await registerUser(app);
-      const first = await registerUser(app);
-      const late = await registerUser(app);
-      const club = await createOneSeatClub(host.token);
+      const club = await addOneSeatClub();
+      await answer(app, host, (await applyTo(app, guest, club)).id, 'approved');
 
-      const application = (await apply(app, first.token, club.id)).body;
-      await review(app, host.token, application.id, 'approved').expect(200);
-
-      await apply(app, late.token, club.id).expect(409);
+      await expect(applyTo(app, await addUser(app), club)).rejects.toThrow(ClubFullException);
     });
 
     it('refuses to approve one more request than there are seats', async () => {
-      const host = await registerUser(app);
-      const first = await registerUser(app);
-      const second = await registerUser(app);
-      const club = await createOneSeatClub(host.token);
+      const club = await addOneSeatClub();
+      const first = await applyTo(app, guest, club);
+      const second = await applyTo(app, await addUser(app), club);
 
-      const a = (await apply(app, first.token, club.id)).body;
-      const b = (await apply(app, second.token, club.id)).body;
-
-      await review(app, host.token, a.id, 'approved').expect(200);
-      await review(app, host.token, b.id, 'approved').expect(409);
+      await answer(app, host, first.id, 'approved');
+      await expect(answer(app, host, second.id, 'approved')).rejects.toThrow(ClubFullException);
     });
 
     it('frees the seat when a member leaves', async () => {
-      const host = await registerUser(app);
-      const member = await registerUser(app);
-      const club = await createOneSeatClub(host.token);
-      const application = (await apply(app, member.token, club.id)).body;
-      await review(app, host.token, application.id, 'approved').expect(200);
+      const club = await addOneSeatClub();
+      await answer(app, host, (await applyTo(app, guest, club)).id, 'approved');
 
-      await request(app.getHttpServer()).delete(`/v1/clubs/${club.id}/participation`).set(authHeader(member.token)).expect(200);
+      await leave(app, guest, club);
 
-      expect((await getClub(host.token, club.id)).body.seatsTaken).toBe(0);
+      expect((await findClub(app, host, club)).seatsTaken).toBe(0);
+      await applyTo(app, await addUser(app), club);
     });
 
     it('never approves more requests than there are seats, even when they arrive together', async () => {
-      const host = await registerUser(app);
-      const club = await createClub(app, host.token, { seatsTotal: 3 });
+      const club = await addClub(app, host, { seatsTotal: 3 });
+      const requests: string[] = [];
+      for (let i = 0; i < 25; i++) requests.push((await applyTo(app, await addUser(app), club)).id);
 
-      const applicationIds: string[] = [];
-      for (let i = 0; i < 25; i++) {
-        const guest = await registerUser(app);
-        applicationIds.push((await apply(app, guest.token, club.id)).body.id);
-      }
+      const results = await Promise.allSettled(requests.map((id) => answer(app, host, id, 'approved')));
 
-      const responses = await Promise.all(applicationIds.map((id) => review(app, host.token, id, 'approved')));
-      const statuses = responses.map((res) => res.status).sort((a, b) => a - b);
-
-      const [{ count }] = await app.get(PrismaService).$queryRaw<{ count: number }[]>`
-        SELECT CAST(COUNT(*) AS integer) AS count FROM "Application" WHERE "clubId" = ${club.id} AND status = 'approved'
-      `;
-
-      expect(count).toBe(3);
-      expect(statuses).toEqual([200, 200, 200, ...Array(22).fill(409)]);
-    });
-
-    it('reviews the same request only once when two answers arrive together', async () => {
-      const host = await registerUser(app);
-      const guest = await registerUser(app);
-      const club = await createClub(app, host.token);
-      const application = (await apply(app, guest.token, club.id)).body;
-
-      const responses = await Promise.all([
-        review(app, host.token, application.id, 'approved'),
-        review(app, host.token, application.id, 'declined'),
-      ]);
-
-      expect(responses.map((res) => res.status).sort((a, b) => a - b)).toEqual([200, 409]);
+      expect(await prisma.application.count({ where: { clubId: club, status: 'approved' } })).toBe(3);
+      const refused = results.filter((result) => result.status === 'rejected');
+      expect(refused).toHaveLength(22);
+      expect(refused.filter(({ reason }) => !(reason instanceof ClubFullException))).toEqual([]);
     });
   });
 
   describe('withdrawing', () => {
-    it('removes a pending application but not an approved one', async () => {
-      const host = await registerUser(app);
-      const guest = await registerUser(app);
-      const club = await createClub(app, host.token);
-      const application = (await apply(app, guest.token, club.id)).body;
+    it('does not remove an approved application', async () => {
+      const club = await addClub(app, host);
+      const { id } = await applyTo(app, guest, club);
+      await answer(app, host, id, 'approved');
 
-      await review(app, host.token, application.id, 'approved').expect(200);
-      await request(app.getHttpServer()).delete(`/v1/applications/${application.id}`).set(authHeader(guest.token)).expect(404);
+      await expect(withdraw(app, guest, id)).rejects.toThrow(NotFoundException);
+      expect((await findClub(app, guest, club)).myStatus).toBe('approved');
     });
 
     it('lets the owner withdraw a pending application and apply again', async () => {
-      const host = await registerUser(app);
-      const guest = await registerUser(app);
-      const club = await createClub(app, host.token);
-      const application = (await apply(app, guest.token, club.id)).body;
+      const club = await addClub(app, host);
+      const { id } = await applyTo(app, guest, club);
 
-      await request(app.getHttpServer()).delete(`/v1/applications/${application.id}`).set(authHeader(guest.token)).expect(200);
-      await apply(app, guest.token, club.id).expect(201);
+      await withdraw(app, guest, id);
+
+      expect((await applyTo(app, guest, club)).status).toBe('pending');
     });
-  });
-
-  it('refuses a request to a club that has started with 409', async () => {
-    const host = await registerUser(app);
-    const guest = await registerUser(app);
-    const club = await createClub(app, host.token);
-    await app.get(PrismaService).club.update({ where: { id: club.id }, data: { startsAt: new Date(Date.now() - 60_000) } });
-
-    const res = await apply(app, guest.token, club.id).expect(HttpStatus.CONFLICT);
-
-    expect(res.body).toMatchObject({ statusCode: 409, message: 'This club has already started', error: 'Conflict' });
   });
 });

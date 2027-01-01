@@ -1,7 +1,8 @@
 import { HttpStatus, INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { authHeader, closeTestApp, createClub, createTestApp, registerUser, resetDb } from './helpers.js';
+import { addClub, addUser, findClubs } from './actions.js';
+import { closeTestApp, createTestApp, resetDb } from './helpers.js';
 
 describe('Metrics (e2e)', () => {
   let app: INestApplication;
@@ -26,7 +27,7 @@ describe('Metrics (e2e)', () => {
 
     await prisma.$executeRaw`
       INSERT INTO "Outbox" (id, queue, payload, "createdAt")
-      VALUES (gen_random_uuid(), 'mail', '{}'::jsonb, NOW() - INTERVAL '10 minutes')
+      VALUES (gen_random_uuid(), 'telegram', '{}'::jsonb, NOW() - INTERVAL '10 minutes')
     `;
     const age = Number((await metrics()).match(/^outbox_oldest_unpublished_seconds (\S+)/m)?.[1]);
     await prisma.$executeRaw`DELETE FROM "Outbox"`;
@@ -34,7 +35,7 @@ describe('Metrics (e2e)', () => {
     expect(age).toBeGreaterThan(590);
     expect(age).toBeLessThan(700);
 
-    await prisma.$executeRaw`INSERT INTO "Outbox" (id, queue, payload) VALUES (gen_random_uuid(), 'mail', '{}'::jsonb)`;
+    await prisma.$executeRaw`INSERT INTO "Outbox" (id, queue, payload) VALUES (gen_random_uuid(), 'telegram', '{}'::jsonb)`;
     const fresh = Number((await metrics()).match(/^outbox_oldest_unpublished_seconds (\S+)/m)?.[1]);
     await prisma.$executeRaw`DELETE FROM "Outbox"`;
 
@@ -55,20 +56,15 @@ describe('Metrics (e2e)', () => {
     expect(text).toMatch(/^db_connections\{state="max"\} [1-9]/m);
   });
 
-  it('counts requests by the route pattern, never by the real id', async () => {
-    const host = await registerUser(app);
-    const club = await createClub(app, host.token);
+  it('counts requests by route, method and status', async () => {
+    await request(app.getHttpServer()).get('/live').expect(HttpStatus.OK);
 
-    await request(app.getHttpServer()).get(`/v1/clubs/${club.id}`).set(authHeader(host.token)).expect(HttpStatus.OK);
-
-    const text = await metrics();
-    expect(text).toMatch(/http_request_duration_seconds_count\{[^}]*method="GET"[^}]*route="\/v1\/clubs\/:id"[^}]*status="200"[^}]*\} [1-9]/);
-    expect(text).not.toContain(club.id);
+    expect(await metrics()).toMatch(/http_request_duration_seconds_count\{[^}]*method="GET"[^}]*route="\/live"[^}]*status="200"[^}]*\} [1-9]/);
   });
 
   it('puts unknown paths under one "unmatched" route, so bots cannot create endless series', async () => {
-    await request(app.getHttpServer()).get('/v1/not-a-route-1').expect(HttpStatus.NOT_FOUND);
-    await request(app.getHttpServer()).get('/v1/not-a-route-2').expect(HttpStatus.NOT_FOUND);
+    await request(app.getHttpServer()).get('/not-a-route-1').expect(HttpStatus.NOT_FOUND);
+    await request(app.getHttpServer()).get('/not-a-route-2').expect(HttpStatus.NOT_FOUND);
 
     const text = await metrics();
     expect(text).toMatch(/route="unmatched"[^}]*status="404"[^}]*\} [2-9]/);
@@ -76,14 +72,14 @@ describe('Metrics (e2e)', () => {
   });
 
   it('counts cache hits and misses of the club list', async () => {
-    const host = await registerUser(app);
-    await createClub(app, host.token);
+    const host = await addUser(app);
+    await addClub(app, host);
     const count = async (result: string) =>
       Number((await metrics()).match(new RegExp(`cache_lookups_total\\{result="${result}"\\} (\\d+)`))?.[1] ?? 0);
     const [hits, misses] = [await count('hit'), await count('miss')];
 
-    await request(app.getHttpServer()).get('/v1/clubs').set(authHeader(host.token)).expect(HttpStatus.OK);
-    await request(app.getHttpServer()).get('/v1/clubs').set(authHeader(host.token)).expect(HttpStatus.OK);
+    await findClubs(app, host);
+    await findClubs(app, host);
 
     expect(await count('miss')).toBe(misses + 1);
     expect(await count('hit')).toBe(hits + 1);

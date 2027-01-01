@@ -1,18 +1,23 @@
 import { HttpStatus, INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { MeService } from '../src/me/me.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { authHeader, closeTestApp, createTestApp, registerUser, resetDb } from './helpers.js';
+import { isUnavailable } from '../src/prisma/unavailable.js';
+import { addUser } from './actions.js';
+import { closeTestApp, createTestApp, resetDb } from './helpers.js';
 
 describe('Database pool and timeouts (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  let user: Awaited<ReturnType<typeof registerUser>>;
+  let me: MeService;
+  let userId: string;
 
   beforeAll(async () => {
     vi.stubEnv('DB_POOL_MAX', '2');
     vi.stubEnv('DB_STATEMENT_TIMEOUT_MS', '500');
     app = await createTestApp();
     prisma = app.get(PrismaService);
+    me = app.get(MeService);
   });
   afterAll(async () => {
     await closeTestApp(app);
@@ -20,10 +25,11 @@ describe('Database pool and timeouts (e2e)', () => {
   });
   beforeEach(async () => {
     await resetDb(app);
-    user = await registerUser(app);
+    userId = await addUser(app);
   });
 
-  const me = () => request(app.getHttpServer()).get('/v1/me').set(authHeader(user.token));
+  const ready = () => request(app.getHttpServer()).get('/ready');
+  const errorOf = (work: Promise<unknown>) => work.then(() => undefined, (error: unknown) => error);
 
   // Runs the work while these transactions are open.
   const whileOpen = async <T>(count: number, work: () => Promise<T>) => {
@@ -31,7 +37,7 @@ describe('Database pool and timeouts (e2e)', () => {
     const finished = new Promise<void>((resolve) => { finish = resolve; });
     let started = 0;
     const open = Array.from({ length: count }, () => prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR SHARE`;
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR SHARE`;
       started++;
       await finished;
     }, { timeout: 10_000 }));
@@ -47,27 +53,25 @@ describe('Database pool and timeouts (e2e)', () => {
   };
 
   it('answers 503 when no connection gets free in time, and works again after that', async () => {
-    const res = await whileOpen(2, async () => me().then((answer) => answer));
+    const res = await whileOpen(2, async () => ready().then((answer) => answer));
 
     expect(res.status).toBe(HttpStatus.SERVICE_UNAVAILABLE);
     expect(res.headers['retry-after']).toBe('1');
     expect(res.body).toMatchObject({ message: 'The server is busy, try again', requestId: res.headers['x-request-id'] });
-    await me().expect(HttpStatus.OK);
+    await ready().expect(HttpStatus.OK);
   });
 
-  it('answers 503 when a transaction gets no connection in time', async () => {
-    const res = await whileOpen(2, async () => request(app.getHttpServer()).patch('/v1/me').set(authHeader(user.token))
-      .send({ name: 'New Name', email: user.email, city: '', interests: ['English'] }).then((answer) => answer));
+  it('knows that it is only busy when a transaction gets no connection in time', async () => {
+    const error = await whileOpen(2, () => errorOf(me.updateInterests(userId, [1])));
 
-    expect(res.status).toBe(HttpStatus.SERVICE_UNAVAILABLE);
+    expect(isUnavailable(error)).toBe(true);
   });
 
   it('stops a query that waits too long, and gives the connection back', async () => {
-    const res = await whileOpen(1, async () => request(app.getHttpServer()).patch('/v1/me').set(authHeader(user.token))
-      .send({ name: 'New Name', email: user.email, city: '', interests: ['English'] }).then((answer) => answer));
+    const error = await whileOpen(1, () => errorOf(me.updateName(userId, 'New Name')));
 
-    expect(res.status).toBe(HttpStatus.SERVICE_UNAVAILABLE);
-    expect((await me().expect(HttpStatus.OK)).body.name).toBe('Test User');
+    expect(isUnavailable(error)).toBe(true);
+    expect((await me.findMe(userId)).name).toBe('Test User');
     expect(prisma.pool.waitingCount).toBe(0);
   });
 

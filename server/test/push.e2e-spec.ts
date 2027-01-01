@@ -2,6 +2,7 @@ import { HttpStatus, INestApplication } from '@nestjs/common';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import request from 'supertest';
+import { PrismaService } from '../src/prisma/prisma.service.js';
 import { apply, authHeader, closeTestApp, createClub, createTestApp, registerUser, resetDb, review } from './helpers.js';
 
 describe('Push notifications (e2e)', () => {
@@ -103,5 +104,26 @@ describe('Push notifications (e2e)', () => {
 
     await saveToken(user.token, 'not-a-token').expect(HttpStatus.BAD_REQUEST);
     await request(app.getHttpServer()).post('/v1/me/push-token').send({ token: 'ExponentPushToken[a]' }).expect(HttpStatus.UNAUTHORIZED);
+  });
+
+  it('saves one push together with the application and with the answer', async () => {
+    const prisma = app.get(PrismaService);
+    await prisma.$executeRaw`DELETE FROM "Outbox"`;
+    vi.stubEnv('RABBITMQ_URL', 'amqp://localhost:5999'); // the API only writes to the outbox
+    const host = await registerUser(app);
+    const guest = await registerUser(app);
+    const club = await createClub(app, host.token, { title: 'Chess' });
+
+    const { id } = (await apply(app, guest.token, club.id).expect(HttpStatus.CREATED)).body;
+    await apply(app, guest.token, club.id).expect(HttpStatus.CONFLICT);
+    await review(app, host.token, id, 'approved').expect(HttpStatus.OK);
+    await review(app, host.token, id, 'declined').expect(HttpStatus.CONFLICT);
+
+    const pushes = await prisma.$queryRaw<{ payload: object }[]>`SELECT payload FROM "Outbox" WHERE queue = 'push' ORDER BY "createdAt"`;
+    expect(pushes.map((row) => row.payload)).toEqual([
+      { userId: host.id, title: 'New request', body: 'Chess' },
+      { userId: guest.id, title: 'You are in', body: 'Chess' },
+    ]);
+    await prisma.$executeRaw`DELETE FROM "Outbox"`;
   });
 });

@@ -1,7 +1,8 @@
 import { INestApplication } from '@nestjs/common';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { apply, closeTestApp, createClub, createTestApp, registerUser, resetDb } from './helpers.js';
+import { addUser } from './actions.js';
+import { closeTestApp, createTestApp, resetDb } from './helpers.js';
 
 type Tx = Pick<PrismaClient, '$executeRawUnsafe' | '$queryRawUnsafe'>;
 
@@ -38,10 +39,7 @@ describe('Notification partitions (e2e)', () => {
   };
 
   it('puts a new notification into a partition of its time, not into the default one', async () => {
-    const [host, guest] = [await registerUser(app), await registerUser(app)];
-    const club = await createClub(app, host.token);
-
-    await apply(app, guest.token, club.id).expect(201);
+    await add(prisma, await addUser(app), 'new', new Date().toISOString());
 
     const places = await prisma.$queryRaw<{ place: string }[]>`SELECT tableoid::regclass::text AS place FROM "Notification"`;
     expect(places).toHaveLength(1);
@@ -58,10 +56,10 @@ describe('Notification partitions (e2e)', () => {
   });
 
   it('moves rows out of the default partition when their month gets its own', async () => {
-    const user = await registerUser(app);
+    const userId = await addUser(app);
 
     await onDay(async (tx, run) => {
-      await add(tx, user.id, 'late', '2040-11-10');
+      await add(tx, userId, 'late', '2040-11-10');
       expect(await placeOf(tx, 'late')).toBe('Notification_default');
 
       await run('2040-11-15');
@@ -71,11 +69,11 @@ describe('Notification partitions (e2e)', () => {
   });
 
   it('drops a month when all of it is older than 90 days, and not a day earlier', async () => {
-    const user = await registerUser(app);
+    const userId = await addUser(app);
 
     await onDay(async (tx, run) => {
       await run('2040-11-15');
-      await add(tx, user.id, 'november', '2040-11-30 23:00');
+      await add(tx, userId, 'november', '2040-11-30 23:00');
 
       await run('2041-02-28');
       expect(await placeOf(tx, 'november')).toBe('Notification_2040_11');

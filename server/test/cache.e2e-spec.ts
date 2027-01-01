@@ -1,7 +1,8 @@
-import { HttpStatus, INestApplication } from '@nestjs/common';
-import request from 'supertest';
+import { INestApplication } from '@nestjs/common';
+import { MeService } from '../src/me/me.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { apply, authHeader, closeTestApp, createClub, createTestApp, registerUser, resetDb, review } from './helpers.js';
+import { addClub, addUser, answer, applyTo, findClubs, leave } from './actions.js';
+import { closeTestApp, createTestApp, resetDb } from './helpers.js';
 
 describe('Club list cache (e2e)', () => {
   let app: INestApplication;
@@ -17,85 +18,79 @@ describe('Club list cache (e2e)', () => {
     queries.mockClear();
   });
 
-  const list = async (token: string) =>
-    (await request(app.getHttpServer()).get('/v1/clubs').set(authHeader(token)).expect(HttpStatus.OK)).body.items as {
-      title: string; seatsTaken: number; myStatus: string; organizer: { name: string };
-    }[];
+  const list = async (userId: string) => (await findClubs(app, userId)).items;
 
   // Nobody invalidates the cache here, so an answer with the old title came from Redis.
   const changeBehindTheCache = () => app.get(PrismaService).$executeRaw`UPDATE "Club" SET title = 'Changed'`;
 
   it('shares the cached clubs between users, and asks the database only for myStatus', async () => {
-    const host = await registerUser(app);
-    const guest = await registerUser(app);
-    await createClub(app, host.token);
-    const [first] = await list(host.token);
+    const host = await addUser(app);
+    const guest = await addUser(app);
+    await addClub(app, host);
+    const [first] = await list(host);
     await changeBehindTheCache();
     queries.mockClear();
 
-    expect(await list(guest.token)).toEqual([{ ...first, myStatus: 'none' }]);
+    // Redis keeps JSON, so the dates of a cached club are text.
+    expect(await list(guest)).toEqual([{ ...first, startsAt: new Date(first.startsAt).toISOString(), myStatus: 'none' }]);
     expect(queries).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the cached clubs when someone applies, because no seat is taken yet', async () => {
-    const host = await registerUser(app);
-    const guest = await registerUser(app);
-    const club = await createClub(app, host.token);
-    await list(host.token);
+    const host = await addUser(app);
+    const guest = await addUser(app);
+    const club = await addClub(app, host);
+    await list(host);
     await changeBehindTheCache();
-    await apply(app, guest.token, club.id).expect(HttpStatus.CREATED);
+    await applyTo(app, guest, club);
 
-    expect((await list(guest.token))[0]).toMatchObject({ title: 'Zebra', myStatus: 'pending' });
+    expect((await list(guest))[0]).toMatchObject({ title: 'Zebra', myStatus: 'pending' });
   });
 
   it('shows every user their own myStatus', async () => {
-    const host = await registerUser(app);
-    const guest = await registerUser(app);
-    await createClub(app, host.token);
+    const host = await addUser(app);
+    const guest = await addUser(app);
+    await addClub(app, host);
 
-    expect((await list(host.token))[0].myStatus).toBe('host');
-    expect((await list(guest.token))[0].myStatus).toBe('none');
+    expect((await list(host))[0].myStatus).toBe('host');
+    expect((await list(guest))[0].myStatus).toBe('none');
   });
 
   it('shows a new club right away, though the empty list was cached', async () => {
-    const host = await registerUser(app);
-    const guest = await registerUser(app);
-    expect(await list(guest.token)).toHaveLength(0);
+    const host = await addUser(app);
+    const guest = await addUser(app);
+    expect(await list(guest)).toHaveLength(0);
 
-    await createClub(app, host.token);
+    await addClub(app, host);
 
-    expect(await list(guest.token)).toHaveLength(1);
+    expect(await list(guest)).toHaveLength(1);
   });
 
   it('shows applying, approving and leaving right away', async () => {
-    const host = await registerUser(app);
-    const guest = await registerUser(app);
-    const club = await createClub(app, host.token);
-    expect((await list(guest.token))[0].myStatus).toBe('none');
+    const host = await addUser(app);
+    const guest = await addUser(app);
+    const club = await addClub(app, host);
+    expect((await list(guest))[0].myStatus).toBe('none');
 
-    const application = (await apply(app, guest.token, club.id)).body;
-    expect((await list(guest.token))[0].myStatus).toBe('pending');
+    const application = await applyTo(app, guest, club);
+    expect((await list(guest))[0].myStatus).toBe('pending');
 
-    await review(app, host.token, application.id, 'approved').expect(HttpStatus.OK);
-    expect((await list(host.token))[0].seatsTaken).toBe(1);
+    await answer(app, host, application.id, 'approved');
+    expect((await list(host))[0].seatsTaken).toBe(1);
 
-    await request(app.getHttpServer()).delete(`/v1/clubs/${club.id}/participation`).set(authHeader(guest.token)).expect(HttpStatus.OK);
-    expect((await list(host.token))[0].seatsTaken).toBe(0);
+    await leave(app, guest, club);
+    expect((await list(host))[0].seatsTaken).toBe(0);
   });
 
   it('shows the new name of an organizer right away', async () => {
-    const host = await registerUser(app, 'Old Name');
-    const guest = await registerUser(app);
-    await createClub(app, host.token);
-    expect((await list(guest.token))[0].organizer.name).toBe('Old Name');
+    const host = await addUser(app, 'Old Name');
+    const guest = await addUser(app);
+    await addClub(app, host);
+    expect((await list(guest))[0].organizer.name).toBe('Old Name');
 
-    await request(app.getHttpServer())
-      .patch('/v1/me')
-      .set(authHeader(host.token))
-      .send({ name: 'New Name', email: host.email, city: 'Berlin', interests: ['English'] })
-      .expect(HttpStatus.OK);
+    await app.get(MeService).updateName(host, 'New Name');
 
-    expect((await list(guest.token))[0].organizer.name).toBe('New Name');
+    expect((await list(guest))[0].organizer.name).toBe('New Name');
   });
 
   it('still lists and saves changes when Redis does not work', async () => {
@@ -105,15 +100,12 @@ describe('Club list cache (e2e)', () => {
     process.env.REDIS_URL = original;
 
     try {
-      const host = await registerUser(brokenApp);
-      await createClub(brokenApp, host.token); // a change must not fail because the cache cannot be invalidated
+      const host = await addUser(brokenApp);
+      await addClub(brokenApp, host); // a change must not fail because the cache cannot be invalidated
 
-      const res = await request(brokenApp.getHttpServer()).get('/v1/clubs').set(authHeader(host.token)).expect(HttpStatus.OK);
-
-      expect(res.body.items).toHaveLength(1);
+      expect((await findClubs(brokenApp, host)).items).toHaveLength(1);
     } finally {
-      await brokenApp.get(PrismaService).$disconnect();
-      await brokenApp.close();
+      await closeTestApp(brokenApp);
     }
   });
 });

@@ -1,15 +1,12 @@
-import { INestApplication, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { connect } from 'amqplib';
-import request from 'supertest';
 import { randomUUID } from 'node:crypto';
-import { AppModule } from '../src/app.module.js';
 import { OutboxRelay } from '../src/outbox/outbox.relay.js';
 import { OutboxService } from '../src/outbox/outbox.service.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { QueueService } from '../src/queue/queue.service.js';
-import { setupApp } from '../src/app.setup.js';
 
 describe('Outbox (e2e, needs RabbitMQ on localhost:5672)', () => {
   const url = 'amqp://localhost:5672';
@@ -102,24 +99,5 @@ describe('Outbox (e2e, needs RabbitMQ on localhost:5672)', () => {
       expect(count).toBe(2);
     });
     expect(work).toHaveBeenCalledTimes(2);
-  });
-
-  it('queues the verification mail in the same transaction as the new user, and the API never talks to RabbitMQ', async () => {
-    const appModule = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    const app: INestApplication = appModule.createNestApplication({ logger: false });
-    setupApp(app);
-    await app.listen(0);
-    vi.stubEnv('RABBITMQ_URL', 'amqp://localhost:5999');
-    const email = `outbox-${randomUUID()}@test.dev`;
-
-    await request(app.getHttpServer()).post('/v1/auth/register').send({ name: 'Outbox Test', email, password: 'password123', interests: ['English'] }).expect(200);
-    await request(app.getHttpServer()).post('/v1/auth/register').send({ name: 'Outbox Test', email, password: 'password123', interests: ['English'] }).expect(409);
-
-    const mails = await prisma.$queryRaw<{ payload: { to: string; subject: string } }[]>`SELECT payload FROM "Outbox" WHERE queue = 'mail'`;
-    expect(mails.map((mail) => mail.payload.to)).toEqual([email]);
-
-    await prisma.$executeRaw`DELETE FROM "User" WHERE email = ${email}`;
-    await app.get(PrismaService).$disconnect();
-    await app.close();
   });
 });
