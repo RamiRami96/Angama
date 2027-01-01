@@ -32,7 +32,6 @@ export class RemoveMemberHandler implements ICommandHandler<RemoveMemberCommand>
             if (member.status !== 'approved') throw new NotMemberException();
             if (member.hasStarted) throw new ClubStartedException();
 
-            // Declined, not deleted: otherwise the guest could apply again at once.
             await tx.$executeRaw`
                 UPDATE "Application"
                 SET status = 'declined', "reviewedAt" = (NOW() AT TIME ZONE 'UTC')

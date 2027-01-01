@@ -8,7 +8,6 @@ export default defineConfig({
     include: ['test/**/*.e2e-spec.ts'],
     globalSetup: ['./test/global-setup.ts'],
     setupFiles: ['./test/setup-env.ts'],
-    // All files share one database, so they must run one after another.
     fileParallelism: false,
     testTimeout: 20_000,
   },

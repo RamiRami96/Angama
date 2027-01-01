@@ -1,7 +1,6 @@
 import { Command } from '@nestjs/cqrs';
 import type { CreateClubDto } from '../dto/create-club.dto.js';
 
-// Only what the host wants to change.
 type ClubChanges = Partial<CreateClubDto>;
 
 export class EditClubCommand extends Command<void> {

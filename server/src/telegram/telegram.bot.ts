@@ -18,7 +18,7 @@ import { SignUp } from './sign-up.js';
 import { texts } from './texts.js';
 
 const FORBIDDEN = 403; 
-export const UPDATES_PER_MINUTE = 60; // for one user
+export const UPDATES_PER_MINUTE = 60;
 const CONVERSATION_SECONDS = 60 * 60;
 
 @Injectable()
@@ -42,7 +42,6 @@ export class TelegramBot {
     async handle(update: Update): Promise<void> {
         const bot = this.bot ??= this.create();
 
-        // Not bot.init(): it tries forever while Telegram cannot be reached.
         if (!bot.isInited()) bot.botInfo = await bot.api.getMe();
 
         try {
@@ -55,7 +54,6 @@ export class TelegramBot {
             if (cause.error_code === FORBIDDEN) {
                 this.logger.log(`Update ${update.update_id}: the user cannot be answered`);
             } else if (cause.error_code === BAD_REQUEST) {
-                // The same answer would be refused again, and Telegram would repeat the update for hours.
                 this.logger.error(`Update ${update.update_id}: Telegram refused the answer: ${cause.message}`);
                 Sentry.captureException(cause);
             } else {
@@ -73,7 +71,6 @@ export class TelegramBot {
 
         chat.use((ctx, next) => this.limit(ctx, ctx.from.id, next));
 
-        // Saved only after everything below has worked, so a failed update starts again from the same point.
         chat.use(session<Conversation | undefined, BotContext>({
             prefix: 'telegram:session:',
             initial: () => undefined,
@@ -92,26 +89,21 @@ export class TelegramBot {
         });
 
         chat.use(this.signUp.handlers());
-        // The menu buttons come before apply: they are not a message to an organizer.
-        // Host comes before profile: its menu button is not a city.
         chat.use(this.findClubs.handlers());
         chat.use(this.myClubs.handlers());
         chat.use(this.host.handlers());
         chat.use(this.hostedClub.handlers());
         chat.use(this.profile.handlers());
-        // After all menu buttons too: they are not a new name for a club.
         chat.use(this.editClub.handlers());
         chat.use(this.apply.handlers());
         chat.use(this.review.handlers());
 
-        // Must stay last: whatever nobody above has answered.
         chat.on('callback_query', (ctx) => answerPress(ctx, texts.oldButton));
         chat.on('message', (ctx) => ctx.reply(texts.unknown));
 
         return bot;
     }
 
-    // Counted in Redis, so all servers share the limit. An update that is too much counts as done.
     private async limit(ctx: BotContext, userId: number, next: NextFunction) {
         if (process.env.THROTTLE_DISABLED === 'true') return next();
 
@@ -122,6 +114,6 @@ export class TelegramBot {
         telegramLimited.inc();
 
         if (ctx.callbackQuery) await answerPress(ctx, texts.tooMany);
-        else if (count === UPDATES_PER_MINUTE + 1) await ctx.reply(texts.tooMany); // once, not for every message
+        else if (count === UPDATES_PER_MINUTE + 1) await ctx.reply(texts.tooMany);
     }
 }

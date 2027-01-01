@@ -11,7 +11,6 @@ export class WebhookGuard implements CanActivate {
 
         const secret = context.switchToHttp().getRequest<Request>().header('x-telegram-bot-api-secret-token') ?? '';
 
-        // Hashes have the same length, which timingSafeEqual needs.
         if (!timingSafeEqual(hash(secret), hash(process.env.TELEGRAM_WEBHOOK_SECRET as string))) throw new UnauthorizedException();
 
         return true;

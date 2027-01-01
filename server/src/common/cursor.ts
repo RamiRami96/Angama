@@ -20,7 +20,6 @@ export function decodeCursor(cursor: string | undefined): Cursor {
     }
 }
 
-// The query asks for one row more than the page needs. If that row comes back, there is a next page.
 export function cutPage<T extends { id: string }>(rows: T[], pageSize: number, timeOf: (row: T) => Date) {
     const page = rows.slice(0, pageSize);
     const last = page[page.length - 1];

@@ -13,12 +13,10 @@ services:
       - ./postgres/init-replication.sh:/docker-entrypoint-initdb.d/init-replication.sh:ro
     command: postgres -c config_file=/etc/postgresql/postgresql.conf
     healthcheck:
-      test: ['CMD', 'pg_isready', '-U', 'angama', '-h', 'localhost'] # not the socket: it already answers while a new volume is being set up
+      test: ['CMD', 'pg_isready', '-U', 'angama', '-h', 'localhost']
       interval: 5s
       retries: 10
 
-  # Read replica: DATABASE_REPLICA_URL=postgresql://angama:angama@db-replica:5432/angama docker compose --profile replica up
-  # Needs a db volume made after init-replication.sh was added.
   db-replica:
     image: postgres:17-alpine
     profiles: [replica]
@@ -40,9 +38,6 @@ services:
       db:
         condition: service_healthy
 
-  # Only when the servers want more connections than PostgreSQL allows:
-  # DB_ADDRESS=pgbouncer:6432 docker compose --profile pgbouncer up
-  # Migrations always connect to db directly.
   pgbouncer:
     image: edoburu/pgbouncer:v1.26.2-p0
     profiles: [pgbouncer]
@@ -68,7 +63,7 @@ services:
       RABBITMQ_DEFAULT_USER: angama
       RABBITMQ_DEFAULT_PASS: angama
     ports:
-      - '127.0.0.1:15692:15692' # metrics, only from this computer
+      - '127.0.0.1:15692:15692'
     healthcheck:
       test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
       interval: 10s
@@ -89,7 +84,7 @@ services:
     image: nginx:1.31-alpine
     restart: unless-stopped
     ports:
-      - '127.0.0.1:3000:80' # only from this computer: from outside, use HTTPS
+      - '127.0.0.1:3000:80'
     volumes:
       - ./nginx/docker.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/proxy.conf:/etc/nginx/proxy.conf:ro
@@ -97,23 +92,21 @@ services:
       server:
         condition: service_healthy
 
-  # HTTPS for the live bot. Set DOMAIN and COMPOSE_PROFILES=https in .env.
   caddy:
     image: caddy:2.11-alpine
     profiles: [https]
     restart: unless-stopped
     ports:
-      - '80:80' # Let's Encrypt checks the domain here
+      - '80:80'
       - '443:443'
     environment:
       DOMAIN: ${DOMAIN:-localhost}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy:/data # the certificate
+      - caddy:/data
     depends_on:
       - nginx
 
-  # A backup every 24 hours in ./backups. It is on the same computer, so copy it somewhere else too.
   backup:
     image: postgres:17-alpine
     restart: unless-stopped
@@ -128,10 +121,9 @@ services:
       - ./backups:/backups
     entrypoint: ['sh', '/backup.sh']
     depends_on:
-      migrate: # before it a new database has no tables, and the first backup would be empty
+      migrate:
         condition: service_completed_successfully
 
-  # Only from this computer: it has no password
   prometheus:
     image: prom/prometheus:v3.0.0
     restart: unless-stopped
@@ -141,7 +133,6 @@ services:
       - ./monitoring/prometheus.docker.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
 
-  # Sends the alerts of Prometheus to TELEGRAM_ALERT_CHAT_ID. Only from this computer: it has no password
   alertmanager:
     image: prom/alertmanager:v0.35.1
     restart: unless-stopped
@@ -155,10 +146,9 @@ services:
       - ./monitoring/alertmanager.sh:/alertmanager.sh:ro
       - alertmanager:/alertmanager
     tmpfs:
-      - /tmp # the token is not written to the disk
+      - /tmp
     entrypoint: ['sh', '/alertmanager.sh']
 
-  # Only from this computer: http://localhost:3001, admin / admin at the first login
   grafana:
     image: grafana/grafana:13.4.0
     ports:
@@ -171,12 +161,11 @@ services:
       - ./monitoring/grafana/prometheus.docker.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
       - grafana:/var/lib/grafana
 
-  # No ports: only nginx is reachable from outside.
   server:
     build: .
     restart: unless-stopped
-    init: true # without it, the server does not end by itself and Docker kills it
-    stop_grace_period: 15s # longer than the 8 seconds that it waits for open requests
+    init: true
+    stop_grace_period: 15s
     deploy:
       replicas: 3
     env_file: .env
@@ -203,7 +192,7 @@ services:
       DATABASE_URL: postgresql://angama:angama@${DB_ADDRESS:-db:5432}/angama
       RABBITMQ_URL: amqp://angama:angama@rabbitmq:5672
       OTEL_SERVICE_NAME: angama-worker
-      METRICS_PORT: 9101 # only for prometheus, not published
+      METRICS_PORT: 9101
     depends_on:
       migrate:
         condition: service_completed_successfully

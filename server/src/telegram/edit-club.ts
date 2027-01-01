@@ -15,7 +15,6 @@ import { texts } from './texts.js';
 
 type Field = keyof typeof texts.editFields;
 
-// Changes one thing of a club at a time, with the same questions as for a new club.
 @Injectable()
 export class EditClub {
     constructor(
@@ -74,7 +73,6 @@ export class EditClub {
         return composer;
     }
 
-    // The club with a button for everything that can change.
     private async menu(ctx: BotContext, clubId: string, userId: string, title: string) {
         const club = await this.canEdit(ctx, clubId, userId);
 
@@ -87,7 +85,6 @@ export class EditClub {
         ctx.session = undefined;
     }
 
-    // The club, or nothing after telling the user why it cannot change.
     private async canEdit(ctx: BotContext, clubId: string, userId: string) {
         const club = await findClub(this.queries, clubId, userId);
 
@@ -134,7 +131,6 @@ export class EditClub {
         } catch (error) {
             if (error instanceof ClubInPastException) return this.ask(ctx, clubId, 'day', {}, texts.dateInPast);
             if (error instanceof TooFewSeatsException) return this.ask(ctx, clubId, 'seatsTotal', {}, texts.tooFewSeats(error.taken));
-            // Started or closed meanwhile: the menu says so.
             if (!(error instanceof ClubStartedException) && !(error instanceof NotFoundException)) throw error;
         }
 

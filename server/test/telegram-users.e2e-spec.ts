@@ -4,7 +4,7 @@ import { TelegramUsers } from '../src/telegram/telegram.users.js';
 import { addUser } from './actions.js';
 import { closeTestApp, createTestApp, resetDb } from './helpers.js';
 
-const BIG_ID = 7_123_456_789; // does not fit in 32 bits
+const BIG_ID = 7_123_456_789;
 
 describe('Telegram users (e2e)', () => {
   let app: INestApplication;

@@ -32,7 +32,7 @@ export class CreateClubHandler implements ICommandHandler<CreateClubCommand> {
                 SELECT ${id}, id FROM "Interest" WHERE id = ANY(${dto.interestIds})
             `
 
-            if (!linked) throw new NoInterestsException(); // the club is not kept either
+            if (!linked) throw new NoInterestsException();
 
             return id;
         });

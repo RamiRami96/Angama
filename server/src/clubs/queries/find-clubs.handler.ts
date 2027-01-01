@@ -15,7 +15,6 @@ export class FindClubsHandler implements IQueryHandler<FindClubsQuery> {
         private readonly reads: ReadService,
     ) {}
 
-    // The clubs are the same for everyone, so all users share them in Redis. Only myStatus is asked for each user.
     async execute({ filters, userId }: FindClubsQuery): Promise<ClubsPage> {
         const { items, nextCursor } = await this.cache.remember(CLUBS_CACHE, JSON.stringify(filters), 30,
             () => this.reads.read(CLUBS_CACHE, (db) => this.queryList(db, filters)));

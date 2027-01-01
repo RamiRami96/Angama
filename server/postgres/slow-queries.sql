@@ -1,5 +1,3 @@
--- The queries that cost the most time in total. A fast query that runs very often can be above a slow one.
--- Start from zero: SELECT pg_stat_statements_reset();
 SELECT calls,
     round(total_exec_time::numeric) AS total_ms,
     round(mean_exec_time::numeric, 2) AS mean_ms,

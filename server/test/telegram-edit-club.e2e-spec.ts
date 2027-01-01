@@ -10,9 +10,8 @@ import { closeTestApp, createTestApp, resetDb } from './helpers.js';
 
 const HOUR = 60 * 60 * 1000;
 const YEAR = new Date().getFullYear() + 1;
-const STARTS_AT = new Date(`${YEAR}-11-26T14:00:00.000Z`); // 19:00 in Almaty
+const STARTS_AT = new Date(`${YEAR}-11-26T14:00:00.000Z`);
 
-// Without RabbitMQ the server sends the messages itself, so the whole way is tested here.
 describe('Telegram edit a club (e2e)', () => {
   const telegram = new FakeTelegram();
   const redis = new Redis(process.env.REDIS_URL as string);
@@ -136,14 +135,14 @@ describe('Telegram edit a club (e2e)', () => {
     await join(44, 'pending');
     await join(45, 'declined');
     await press(`edit:day:${clubId}`);
-    await press(data(labels()[1])); // tomorrow
+    await press(data(labels()[1]));
     expect(toHost()).toBe(texts.hostQuestions.startsAt());
     expect((await club()).startsAt).toEqual(STARTS_AT);
 
     const time = data('19:00');
     const session = await redis.get('telegram:session:42');
     await press(time);
-    await redis.set('telegram:session:42', session!); // as if Telegram failed after the change was saved
+    await redis.set('telegram:session:42', session!);
     await press(time, 42, second);
     expect(toHost()).toContain(texts.clubSaved);
     await press(time);

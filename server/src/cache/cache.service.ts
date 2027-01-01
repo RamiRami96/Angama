@@ -6,7 +6,7 @@ import { cacheLookups } from '../metrics/metrics.js';
 
 export const CLUBS_CACHE = 'clubs';
 
-const CHANGED_SECONDS = 5; // how long reads stay on the primary after a change
+const CHANGED_SECONDS = 5;
 
 @Injectable()
 export class CacheService implements OnApplicationShutdown {
@@ -40,7 +40,6 @@ export class CacheService implements OnApplicationShutdown {
     }
 
     async invalidate(group: string) {
-        // Together, so nobody can fill the new version from a replica that does not have the change yet
         await this.redis.multi()
             .set(`changed:${group}`, 1, 'EX', CHANGED_SECONDS)
             .incr(`${group}:version`)
@@ -48,10 +47,9 @@ export class CacheService implements OnApplicationShutdown {
     }
 
     async changedRecently(key: string) {
-        return this.redis.exists(`changed:${key}`).then((count) => count > 0, () => true); // no Redis: we cannot know
+        return this.redis.exists(`changed:${key}`).then((count) => count > 0, () => true);
     }
 
-    // INCR and PEXPIRE in one script: a crash between them would leave a counter that never expires.
     async count(key: string, ttlMs: number) {
         const [count, msLeft] = (await this.redis.eval(
             `local count = redis.call('INCR', KEYS[1])
@@ -63,9 +61,6 @@ export class CacheService implements OnApplicationShutdown {
         return { count, msLeft };
     }
 
-    // All below throw when Redis does not work: their callers must not go on without an answer.
-
-    // Returns a function that gives the lock back, or null if somebody else kept it for the whole waitMs.
     async lock(key: string, ttlMs: number, waitMs: number): Promise<(() => Promise<void>) | null> {
         const owner = randomUUID();
         const giveUpAt = Date.now() + waitMs;
@@ -76,7 +71,6 @@ export class CacheService implements OnApplicationShutdown {
             await sleep(50);
         }
 
-        // Compare first: after ttlMs the lock may belong to somebody else. If Redis fails here, the lock ends by itself.
         return async () => {
             await this.redis.eval(
                 `if redis.call('GET', KEYS[1]) == ARGV[1] then redis.call('DEL', KEYS[1]) end`,

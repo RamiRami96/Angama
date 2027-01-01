@@ -7,7 +7,6 @@ describe('AllExceptionsFilter', () => {
 
   beforeEach(() => vi.clearAllMocks());
 
-  // Runs the filter with a fake request and response, returns what was sent.
   const catchWith = (exception: unknown, request: object = {}) => {
     const json = vi.fn();
     const status = vi.fn().mockReturnValue({ json });

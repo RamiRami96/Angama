@@ -9,7 +9,6 @@ import { TelegramMessages, type TelegramMessage } from '../../telegram/telegram.
 import { ClubInPastException, NoInterestsException, TooFewSeatsException } from '../clubs.errors.js';
 import { EditClubCommand } from './edit-club.command.js';
 
-// What can change the mind of somebody who is coming.
 const IMPORTANT = ['type', 'startsAt', 'durationMin', 'place', 'language'] as const;
 
 type Row = Pick<Club, 'title' | 'description' | 'seatsTotal' | (typeof IMPORTANT)[number]> & { seatsTaken: number; hasStarted: boolean };
@@ -24,7 +23,6 @@ export class EditClubHandler implements ICommandHandler<EditClubCommand> {
 
     async execute({ clubId, userId, changes }: EditClubCommand): Promise<void> {
         const messages = await retryOnConflict(() => this.prisma.$transaction(async (tx) => {
-            // Locked, so nobody can be approved between counting the members and saving the seats.
             const [old] = await tx.$queryRaw<Row[]>`
                 SELECT title, description, type, "startsAt", "durationMin", place, language, "seatsTotal",
                     "startsAt" <= (NOW() AT TIME ZONE 'UTC') AS "hasStarted",
@@ -60,7 +58,6 @@ export class EditClubHandler implements ICommandHandler<EditClubCommand> {
                 if (!linked) throw new NoInterestsException();
             }
 
-            // Compared with the old values, so the same change that runs again tells nobody.
             if (IMPORTANT.every((field) => club[field].valueOf() === old[field].valueOf())) return [];
 
             const people = await tx.$queryRaw<{ userId: string }[]>`

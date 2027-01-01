@@ -4,14 +4,13 @@ import { CacheService } from '../cache/cache.service.js';
 import { telegramUpdates } from '../metrics/metrics.js';
 import { TelegramBot } from './telegram.bot.js';
 
-const LOCK_MS = 60_000; // must be longer than handling one update can take. Only a crashed server keeps a lock this long
+const LOCK_MS = 60_000;
 const WAIT_MS = 5_000;
-const REMEMBER_SECONDS = 48 * 60 * 60; // Telegram keeps an update for 24 hours
+const REMEMBER_SECONDS = 48 * 60 * 60;
 
 const chatOf = ({ message, callback_query: button, update_id: id }: Update) =>
     message?.chat.id ?? button?.message?.chat.id ?? button?.from.id ?? `update-${id}`;
 
-// Runs each update once, and the updates of one chat one at a time, however many servers there are.
 @Injectable()
 export class TelegramUpdates {
     private readonly logger = new Logger(TelegramUpdates.name);
@@ -47,7 +46,6 @@ export class TelegramUpdates {
 
             await this.bot.handle(update);
 
-            // Only now: an update that failed must be able to run again.
             await this.cache.mark(done, REMEMBER_SECONDS);
             this.logger.log(`Update ${update.update_id} done`);
 

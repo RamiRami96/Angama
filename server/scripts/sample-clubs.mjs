@@ -9,7 +9,6 @@ const LOCAL = ['localhost', '127.0.0.1', '[::1]'];
 
 if (existsSync('.env')) process.loadEnvFile();
 
-// One user can host one club, so every club has its own host.
 const clubs = Array.from({ length: 25 }, (_, i) => {
     const game = i % 3 === 2;
 
@@ -23,7 +22,7 @@ const clubs = Array.from({ length: 25 }, (_, i) => {
         place: i % 2 ? 'Abay Avenue 10' : 'Online',
         language: ['English', 'Russian', 'English', 'Kazakh'][i % 4],
         seatsTotal: i % 5 === 4 ? 2 : 8,
-        members: i % 5 === 4 ? 2 : i % 4, // every fifth club is full
+        members: i % 5 === 4 ? 2 : i % 4,
     };
 });
 
@@ -38,7 +37,7 @@ try {
     db = new pg.Client({ connectionString: process.env.DATABASE_URL });
     await db.connect();
     await db.query('BEGIN');
-    await db.query(`DELETE FROM "User" WHERE id LIKE 'sample-user-%'`); // their clubs and requests go with them
+    await db.query(`DELETE FROM "User" WHERE id LIKE 'sample-user-%'`);
 
     if (!args.length) {
         for (const [i, { interest }] of clubs.entries()) {

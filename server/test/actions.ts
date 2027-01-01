@@ -13,8 +13,6 @@ import { FindClubQuery } from '../src/clubs/queries/find-club.query.js';
 import { FindClubsQuery } from '../src/clubs/queries/find-clubs.query.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 
-// What users do, as the bot does it: with commands and queries, not through HTTP.
-
 export const addUser = async (app: INestApplication, name = 'Test User') => (await app.get(PrismaService).user.create({ data: { name } })).id;
 
 export const addClub = (app: INestApplication, hostId: string, overrides: Partial<CreateClubDto> = {}) =>
@@ -40,7 +38,6 @@ export const findClub = (app: INestApplication, userId: string, clubId: string) 
 export const findClubs = (app: INestApplication, userId: string, filters: ClubFiltersDto = {}) =>
   app.get(QueryBus).execute(new FindClubsQuery(filters, userId));
 
-// Returns the saved request.
 export const applyTo = async (app: INestApplication, userId: string, clubId: string, message = 'Please let me in') => {
   await app.get(CommandBus).execute(new ApplyToClubCommand(clubId, userId, message));
 

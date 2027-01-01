@@ -20,7 +20,7 @@ describe('Telegram apply to a club (e2e)', () => {
 
   beforeAll(async () => {
     turnBotOn(await telegram.start());
-    vi.stubEnv('RABBITMQ_URL', ''); // the server sends the messages itself
+    vi.stubEnv('RABBITMQ_URL', '');
     app = await createTestApp();
     second = await createTestApp();
     prisma = app.get(PrismaService);
@@ -146,7 +146,7 @@ describe('Telegram apply to a club (e2e)', () => {
       expect(await requests()).toHaveLength(1);
       expect(sentTo(42).at(-1)).toBe(texts.requestSent('Zebra'));
       await vi.waitFor(() => expect(sentTo(41)).toHaveLength(1));
-      await new Promise((resolve) => setTimeout(resolve, 200)); // time for a wrong second message
+      await new Promise((resolve) => setTimeout(resolve, 200));
       expect(sentTo(41)).toEqual([expect.stringContaining('Message: Hello!')]);
     });
 

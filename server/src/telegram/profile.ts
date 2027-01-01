@@ -26,7 +26,7 @@ export class Profile {
             const { text, buttons } = await this.show(user.id);
 
             await ctx.reply(text, { reply_markup: buttons });
-            ctx.session = undefined; // the user has left an unfinished question
+            ctx.session = undefined;
         });
 
         chat.callbackQuery('me:deleted', async (ctx) => {

@@ -7,7 +7,7 @@ import { addClub, addUser, findClubs } from './actions.js';
 import { closeTestApp, createTestApp, resetDb } from './helpers.js';
 
 it('answers from the primary when the replica is down', async () => {
-  vi.stubEnv('DATABASE_REPLICA_URL', 'postgresql://nobody@127.0.0.1:1/none'); // nothing listens here
+  vi.stubEnv('DATABASE_REPLICA_URL', 'postgresql://nobody@127.0.0.1:1/none');
   const app = await createTestApp();
   vi.unstubAllEnvs();
 
@@ -22,8 +22,6 @@ it('answers from the primary when the replica is down', async () => {
   }
 });
 
-// Needs a streaming replica of the test server and a superuser on another port:
-// TEST_REPLICA_URL=postgresql://localhost:5434/angama_test pnpm test:e2e test/replica
 describe.skipIf(!process.env.TEST_REPLICA_URL)('Read replica (e2e)', () => {
   let app: INestApplication;
   let admin: Client;
@@ -53,7 +51,7 @@ describe.skipIf(!process.env.TEST_REPLICA_URL)('Read replica (e2e)', () => {
   it('reads clubs from the replica', async () => {
     const user = await addUser(app);
     await caughtUp();
-    await new Promise((resolve) => setTimeout(resolve, 5100)); // resetDb changed the club list
+    await new Promise((resolve) => setTimeout(resolve, 5100));
     onReplica.mockClear();
 
     await findClubs(app, user);

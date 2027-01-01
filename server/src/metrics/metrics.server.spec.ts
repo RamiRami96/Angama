@@ -5,7 +5,7 @@ describe('MetricsServer', () => {
   afterEach(() => { vi.unstubAllEnvs(); });
 
   it('serves only the metrics', async () => {
-    vi.stubEnv('METRICS_PORT', '0'); // any free port
+    vi.stubEnv('METRICS_PORT', '0');
     const metrics = new MetricsServer();
     metrics.onModuleInit();
     await vi.waitFor(() => expect(metrics.server?.address()).toBeTruthy());

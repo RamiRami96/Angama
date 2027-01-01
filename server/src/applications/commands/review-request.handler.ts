@@ -33,7 +33,6 @@ export class ReviewRequestHandler implements ICommandHandler<ReviewRequestComman
             if (request.status !== 'pending') throw new AlreadyReviewedException();
 
             if (status === 'approved') {
-                // Not "has started": a guest who is late may still come.
                 if (request.isOver) throw new ClubOverException();
 
                 const [{ taken }] = await tx.$queryRaw<{ taken: number }[]>`

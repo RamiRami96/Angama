@@ -42,7 +42,6 @@ describe('Telegram manage a hosted club (e2e)', () => {
     },
   })).id;
 
-  // Requests in the order they arrived.
   const addRequests = async (count: number, status: 'pending' | 'approved' | 'declined' = 'pending') => {
     const ids: string[] = [];
     for (let i = 1; i <= count; i++) {
@@ -235,7 +234,7 @@ describe('Telegram manage a hosted club (e2e)', () => {
       expect(await statusOf(id)).toBe('approved');
       const yes = data(texts.removeYes);
       expect(Buffer.byteLength(yes)).toBeLessThanOrEqual(64);
-      await Promise.all([press(yes), press(yes, 42, second)]); // pressed twice
+      await Promise.all([press(yes), press(yes, 42, second)]);
 
       expect(telegram.bodies('editMessageText').at(-1)?.text).toBe(texts.nobodyComes);
       expect(lastAnswer()).toBe(texts.notComing);

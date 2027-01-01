@@ -1,6 +1,6 @@
 import { hostButtons } from './host-buttons.js';
 
-const NOW = new Date('2030-01-15T14:30:00.000Z'); // 19:30 in Almaty
+const NOW = new Date('2030-01-15T14:30:00.000Z');
 const labels = (...args: Parameters<typeof hostButtons>) => hostButtons(...args)?.inline_keyboard.flat().map(({ text }) => text);
 
 describe('hostButtons', () => {

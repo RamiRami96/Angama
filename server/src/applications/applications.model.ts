@@ -14,5 +14,4 @@ export type RequestsPage = {
     total: number;
 };
 
-// Somebody who is coming, as the host sees them. The id is the one of the request.
 export type Member = { id: string; name: string; city: string };

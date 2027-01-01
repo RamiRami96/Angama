@@ -42,7 +42,7 @@ export class MyClubs {
             const { text, buttons } = await this.list(user.id, 0);
 
             await ctx.reply(text, { reply_markup: buttons });
-            ctx.session = undefined; // the user has left an unfinished question
+            ctx.session = undefined;
         });
 
         chat.callbackQuery(/^mine:(page|open|leave|left):([\w-]+)$/, async (ctx) => {
@@ -86,7 +86,7 @@ export class MyClubs {
 
         if (!clubs.length) return { text: texts.noMyClubs, buttons: undefined };
 
-        const page = Math.min(wantedPage, Math.ceil(clubs.length / PAGE_SIZE) - 1); // the list may be shorter than before
+        const page = Math.min(wantedPage, Math.ceil(clubs.length / PAGE_SIZE) - 1);
         const shown = clubs.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
         const buttons = new InlineKeyboard();
 
@@ -125,8 +125,6 @@ export class MyClubs {
         return { text: texts.notMember, buttons: toList() };
     }
 
-    // The hosted club first, also when it is over: it must be deleted before the user can host again.
-    // The others stay until they are over, so a member who is late can find the place.
     private async findMine(userId: string) {
         const { hostedClubId } = await this.me.findMe(userId);
         const hosted = hostedClubId ? await findClub(this.queries, hostedClubId, userId) : undefined;

@@ -59,7 +59,6 @@ export const telegramMessages = new Counter({
     labelNames: ['result'],
 });
 
-// Start at 0: Prometheus cannot see the first failure as an increase if the series begins with it.
 for (const result of ['done', 'repeated', 'failed']) telegramUpdates.zero({ result });
 for (const result of ['sent', 'blocked', 'refused', 'failed']) telegramMessages.inc({ result }, 0);
 

@@ -35,7 +35,6 @@ export class Review {
 
                 if (error instanceof ClubFullException) answer = texts.clubFull;
                 else if (error instanceof ClubOverException) answer = texts.clubOver;
-                // Already reviewed also when this press runs again after Telegram failed. Both only show what is true now.
                 else if (!(error instanceof AlreadyReviewedException) && !(error instanceof NotFoundException)) throw error;
             }
 

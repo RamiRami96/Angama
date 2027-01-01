@@ -1,5 +1,4 @@
 #!/bin/bash
-# Docker runs this once, when the volume of db is new: lets the replica connect.
 set -e
 
 psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE ROLE replicator REPLICATION LOGIN PASSWORD 'replicator'"

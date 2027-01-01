@@ -11,7 +11,6 @@ import { closeTestApp, createTestApp, resetDb } from './helpers.js';
 
 const HOST = 42;
 
-// Without RabbitMQ the server sends the messages itself, so the whole way is tested here.
 describe('Telegram approve and decline (e2e)', () => {
   const telegram = new FakeTelegram();
   let app: INestApplication;
@@ -53,13 +52,11 @@ describe('Telegram approve and decline (e2e)', () => {
   const press = (data: string, chatId = HOST, server = app) => send(server, pressUpdate(data, chatId)).expect(HttpStatus.OK);
   const labels = () => telegram.buttons.map(({ text }) => text);
   const shown = () => telegram.bodies('editMessageText').at(-1)?.text;
-  // Not labels(): a message to the guest can arrive after the change, and it has no buttons.
   const shownLabels = () => telegram.bodies('editMessageText').at(-1)?.reply_markup?.inline_keyboard?.flat().map(({ text }) => text);
   const lastAnswer = () => telegram.bodies('answerCallbackQuery').at(-1)?.text;
   const toldTo = (chatId: number) => telegram.sent.filter((body) => body.chat_id === chatId).map(({ text }) => text);
   const statusOf = async (id: string) => (await prisma.application.findUnique({ where: { id } }))?.status;
 
-  // Applies as a user of the bot, and waits until the organizer has the message.
   const applyAs = async (chatId: number, name: string) => {
     const user = await addUser(chatId, name);
     const before = toldTo(HOST).length;
@@ -111,7 +108,6 @@ describe('Telegram approve and decline (e2e)', () => {
     const first = await applyAs(101, 'Dana');
     const other = await applyAs(102, 'Mira');
 
-    // The host's own chat runs one update at a time, so the second approval goes around the bot.
     const results = await Promise.allSettled([
       press(`request:approve:${first}`),
       second.get(CommandBus).execute(new ReviewRequestCommand(other, hostId, 'approved')),
@@ -136,7 +132,6 @@ describe('Telegram approve and decline (e2e)', () => {
   });
 
   it('approves somebody who is late, but not after the club is over, and still lets the organizer decline', async () => {
-    // Their own chats: the test before this one does not wait for its last message.
     const late = await applyAs(103, 'Dana');
     const tooLate = await applyAs(104, 'Mira');
     const startedAgo = (minutes: number) => prisma.club.update({ where: { id: clubId }, data: { seatsTotal: 2, startsAt: new Date(Date.now() - minutes * 60_000) } });
@@ -189,7 +184,7 @@ describe('Telegram approve and decline (e2e)', () => {
 
   it('shows the decision when Telegram failed after it was saved', async () => {
     const id = await applyAs(101, 'Dana');
-    await prisma.user.updateMany({ where: { telegramId: 101 }, data: { telegramBlockedAt: new Date() } }); // only the edit goes to Telegram
+    await prisma.user.updateMany({ where: { telegramId: 101 }, data: { telegramBlockedAt: new Date() } });
     const update = pressUpdate(`request:approve:${id}`, HOST);
     telegram.answers = [{ status: 500 }];
 

@@ -10,7 +10,7 @@ describe('shareButton', () => {
     expect(url.origin + url.pathname).toBe('https://t.me/share/url');
     expect(url.searchParams.get('url')).toBe(`https://t.me/test_bot?start=club_${club.id}`);
     expect(url.searchParams.get('text')).toBe('Tea & talk = 100% 😀\nTue 15 Jan 2030, 23:00 (Almaty time)\nAbay 10 #5');
-    expect(url.search).not.toContain('+'); // Telegram would show it instead of a space
+    expect(url.search).not.toContain('+');
   });
 
   it('stays short, whatever the host wrote', () => {
@@ -24,7 +24,7 @@ describe('clubInLink', () => {
   it('reads what shareButton wrote', () => {
     const start = new URL(urlOf(club).searchParams.get('url')!).searchParams.get('start')!;
 
-    expect(start.length).toBeLessThanOrEqual(64); // the limit of Telegram
+    expect(start.length).toBeLessThanOrEqual(64);
     expect(clubInLink(start)).toBe(club.id);
   });
 

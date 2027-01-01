@@ -52,7 +52,7 @@ describe('ReviewRequestHandler', () => {
 
       await handler.execute(new ReviewRequestCommand('a1', 'host', 'declined'));
 
-      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1); // the seats are not counted
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
       expect(prisma.$executeRaw.mock.calls[0].slice(1)).toEqual(['declined', 'a1']);
     });
 

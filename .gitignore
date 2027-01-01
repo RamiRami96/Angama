@@ -1,17 +1,13 @@
-# dependencies
 node_modules/
 
-# build output
 dist/
 build/
 *.tsbuildinfo
 
-# env files (keep examples)
 .env
 .env.*
 !.env.example
 
-# logs
 logs
 *.log
 npm-debug.log*
@@ -19,10 +15,8 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# OS
 .DS_Store
 
-# IDEs and editors
 .idea/
 .vscode/*
 !.vscode/settings.json
@@ -31,18 +25,14 @@ pnpm-debug.log*
 !.vscode/extensions.json
 *.sublime-workspace
 
-# tests / coverage
 coverage/
 .nyc_output/
 
-# database backups: they hold personal data
 *.dump
 
-# temp
 .temp
 .tmp
 
-# keys and certificates
 *.jks
 *.p8
 *.p12

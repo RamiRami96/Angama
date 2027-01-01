@@ -14,7 +14,6 @@ function isTimeZone(zone: string) {
     }
 }
 
-// The API and the worker both read these two.
 function validateBotEnv(env: Record<string, unknown>) {
     if (!['true', 'false', '', undefined].includes(env.TELEGRAM_BOT_ENABLED as string | undefined)) {
         throw new Error('TELEGRAM_BOT_ENABLED must be true or false');
@@ -40,7 +39,6 @@ export function validateApiEnv(env: Record<string, unknown>) {
     ]);
     validateBotEnv(env);
 
-    // Telegram allows 1 to 256 of these characters. 16 is our minimum, so that nobody can guess it.
     if (botEnabled && !/^[\w-]{16,256}$/.test(env.TELEGRAM_WEBHOOK_SECRET as string)) {
         throw new Error('TELEGRAM_WEBHOOK_SECRET must be 16 to 256 letters, digits, _ or -');
     }

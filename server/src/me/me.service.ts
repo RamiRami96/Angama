@@ -39,7 +39,7 @@ export class MeService {
         if (!isValidName(name)) throw new BadRequestException('The name must have 2 to 50 characters');
 
         await this.prisma.$executeRaw`UPDATE "User" SET name = ${name} WHERE id = ${userId}`;
-        await this.cache.invalidate(CLUBS_CACHE); // the list shows the name of the organizer
+        await this.cache.invalidate(CLUBS_CACHE);
     }
 
     async updateCity(userId: string, city: string): Promise<void> {
@@ -72,7 +72,6 @@ export class MeService {
             WHERE a."userId" = ${userId} AND a.status = 'approved' AND c."startsAt" > (NOW() AT TIME ZONE 'UTC')
         `;
 
-        // Not left to ON DELETE CASCADE: these commands also tell the members and the hosts.
         const commands = [
             ...clubs.map(({ id }) => new DeleteClubCommand(id, userId)),
             ...joined.map(({ clubId }) => new LeaveClubCommand(clubId, userId)),

@@ -1,10 +1,10 @@
 export type ClubFiltersDto = {
     type?: 'speaking' | 'game';
-    search?: string; // any part of the title, the place or the organizer name, and whole English words (in any form) of the title and the description
+    search?: string;
     online?: 'true';
-    week?: 'true'; // starts within 7 days
+    week?: 'true';
     freeSeats?: 'true';
     language?: string;
-    interestIds?: number[]; // the club has at least one of them
-    cursor?: string; // nextCursor of the previous page
+    interestIds?: number[];
+    cursor?: string;
 };

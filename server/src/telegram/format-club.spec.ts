@@ -39,7 +39,7 @@ describe('formatClub', () => {
     const text = formatClub({ ...club, title: long, description: long, place: long, language: long, organizer: { id: 'u1', name: long } });
 
     expect(text.length).toBeLessThan(4096);
-    expect(text).not.toMatch(/\p{Surrogate}/u); // half of an emoji
+    expect(text).not.toMatch(/\p{Surrogate}/u);
     expect(text).toContain('😀…');
   });
 });

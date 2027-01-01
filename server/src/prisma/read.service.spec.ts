@@ -10,7 +10,6 @@ describe('ReadService', () => {
   const cache = { changedRecently: vi.fn() };
   let service: ReadService;
 
-  // Where PostgreSQL has written to, and how far the replica has come
   const positions = (written: number, replayed: number | null, standby = true) => {
     primary.$queryRaw.mockResolvedValue([{ written }]);
     replica.$queryRaw.mockResolvedValue([{ standby, replayed }]);

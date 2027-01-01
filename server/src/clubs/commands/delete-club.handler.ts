@@ -16,7 +16,6 @@ export class DeleteClubHandler implements ICommandHandler<DeleteClubCommand> {
 
     async execute({ clubId, userId }: DeleteClubCommand): Promise<void> {
         const messages = await retryOnConflict(() => this.prisma.$transaction(async (tx) => {
-            // Locked first, so nobody can apply between reading the requests and deleting them.
             const found = await tx.$queryRaw<{ title: string; hasStarted: boolean }[]>`
                 SELECT title, "startsAt" <= (NOW() AT TIME ZONE 'UTC') AS "hasStarted" FROM "Club"
                 WHERE "hostId" = ${userId} AND id = ${clubId}
@@ -27,7 +26,6 @@ export class DeleteClubHandler implements ICommandHandler<DeleteClubCommand> {
 
             if (!club) throw new NotFoundException('Club not found')
 
-            // Hosts also delete old clubs, to make a new one. That is no news for the members.
             const people = club.hasStarted ? [] : await tx.$queryRaw<{ userId: string }[]>`
                 SELECT "userId" FROM "Application" WHERE "clubId" = ${clubId} AND status <> 'declined'
             `

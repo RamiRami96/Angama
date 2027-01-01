@@ -10,7 +10,6 @@ alerting:
         - targets: ['alertmanager:9093']
 
 scrape_configs:
-  # Docker's DNS returns the address of every server, also after --scale.
   - job_name: angama
     metrics_path: /metrics
     dns_sd_configs:

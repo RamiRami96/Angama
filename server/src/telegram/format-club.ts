@@ -2,9 +2,8 @@ import type { ClubDetails } from '../clubs/clubs.model.js';
 import { botTimeZone, zoneName } from './parse-date.js';
 import { texts } from './texts.js';
 
-// The server accepts texts of any length, and Telegram takes 4096 characters in one message.
 export function cut(text: string, max: number) {
-    const letters = Array.from(text); // not text.slice(): it could cut an emoji in half
+    const letters = Array.from(text);
 
     return letters.length > max ? `${letters.slice(0, max).join('')}…` : text;
 }
@@ -28,7 +27,7 @@ export function formatClub(club: ShownClub) {
         cut(club.title, 100),
         '',
         `${texts.clubType[club.type]} · ${cut(club.language, 50)}`,
-        ...(club.interests.length ? [`Interests: ${club.interests.join(', ')}`] : []), // a club from before this question has none
+        ...(club.interests.length ? [`Interests: ${club.interests.join(', ')}`] : []),
         `${formatDate(club.startsAt)} · ${club.durationMin} min`,
         `Place: ${cut(club.place, 100)}`,
         `Organizer: ${cut(club.organizer.name, 50)}`,

@@ -2,7 +2,6 @@ import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs
 import { createServer, type Server } from 'node:http';
 import { register } from './metrics.js';
 
-// The worker has no HTTP server, so this small one lets Prometheus read its metrics.
 @Injectable()
 export class MetricsServer implements OnModuleInit, OnApplicationShutdown {
     private readonly logger = new Logger(MetricsServer.name);
@@ -17,7 +16,6 @@ export class MetricsServer implements OnModuleInit, OnApplicationShutdown {
             res.writeHead(200, { 'content-type': register.contentType }).end(await register.metrics());
         });
 
-        // The worker goes on without metrics, and the WorkerDown alert tells about it.
         this.server.on('error', (error) => this.logger.error(`No metrics: ${error.message}`));
         this.server.listen(Number(process.env.METRICS_PORT));
     }

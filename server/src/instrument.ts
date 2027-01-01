@@ -7,7 +7,6 @@ import { PgInstrumentation } from '@opentelemetry/instrumentation-pg';
 import * as Sentry from '@sentry/node';
 import { hideBotToken } from './telegram/hide-token.js';
 
-// This file runs before ConfigModule reads .env. Variables that are already set win.
 if (existsSync('.env')) process.loadEnvFile();
 
 if (process.env.OTEL_EXPORTER_OTLP_ENDPOINT || process.env.OTEL_TRACES_EXPORTER) {

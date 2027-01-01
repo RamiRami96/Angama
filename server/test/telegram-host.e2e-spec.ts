@@ -57,7 +57,6 @@ describe('Telegram host a club (e2e)', () => {
   };
   const interestsOf = async () => (await prisma.club.findFirstOrThrow({ include: { interests: { orderBy: { id: 'asc' } } } })).interests.map(({ name }) => name);
 
-  // Answers every question up to the summary.
   const fillIn = async (title = 'Zebra') => {
     await say(texts.host);
     await say(title);
@@ -78,21 +77,21 @@ describe('Telegram host a club (e2e)', () => {
   it('asks step by step, shows a summary, and the published club is found by others', async () => {
     await say(texts.host);
     expect(shown()).toMatch(/^Step 1 of 9\n/);
-    await say('Zebra', second); // another server continues
+    await say('Zebra', second);
     expect(shown()).toMatch(/^Step 2 of 9\n/);
     await press(data(texts.clubType.game));
     expect(shown()).toMatch(/^Step 3 of 9\n/);
     await say('We play and explain the rules');
     expect(shown()).toMatch(/^Step 4 of 9\n/);
     await press(data('Mafia'));
-    await press(data('Debate'), second); // another server keeps the choice
+    await press(data('Debate'), second);
     expect(labels()).toContain('✅ Mafia');
     await press(data('✅ Debate'));
     await press(data('Board games'));
     await press(data(texts.done));
     expect(shown()).toMatch(/^Step 5 of 9\n/);
     expect(shown()).toContain('Almaty time');
-    const day = telegram.buttons[1]; // tomorrow
+    const day = telegram.buttons[1];
     await press(day.callback_data);
     expect(shown()).toMatch(/^Step 5 of 9\n/);
     await press(data('19:00'));
@@ -142,13 +141,13 @@ describe('Telegram host a club (e2e)', () => {
     expect(shown()).toContain('Step 2 of 9');
     await press('host:type:speaking');
     await say('We talk about everything');
-    await press('host:interestIds:done'); // none chosen
+    await press('host:interestIds:done');
     expect(shown()).toMatch(new RegExp(`^${texts.chooseInterest}\n\nStep 4 of 9`));
     await press('host:interestIds:on:1');
     for (const wrong of [() => say('Chess'), () => press('host:interestIds:on:99')]) {
       await wrong();
       expect(shown()).toMatch(new RegExp(`^${texts.hostProblems.interestIds}\n\nStep 4 of 9`));
-      expect(labels()).toContain('✅ English'); // the choice is kept
+      expect(labels()).toContain('✅ English');
     }
     await press('host:interestIds:done');
     for (const wrong of ['tomorrow', '31 Feb 2030', '15 Jan 2020 19:00', '26 Nov']) {
@@ -177,7 +176,7 @@ describe('Telegram host a club (e2e)', () => {
 
   it('does not take a changed or old button as an answer', async () => {
     await say(texts.host);
-    await press('host:seatsTotal:10'); // a question that was not asked yet
+    await press('host:seatsTotal:10');
     expect(lastAnswer()).toBe(texts.oldButton);
     await press('host:publish:1');
     expect(lastAnswer()).toBe(texts.oldButton);
@@ -185,7 +184,7 @@ describe('Telegram host a club (e2e)', () => {
     await press('host:type:party');
     expect(shown()).toContain('Step 2 of 9');
     await press('host:type:game');
-    await press('host:type:speaking'); // answered already
+    await press('host:type:speaking');
     expect(lastAnswer()).toBe(texts.oldButton);
     expect(shown()).toContain('Step 3 of 9');
   });
@@ -225,7 +224,7 @@ describe('Telegram host a club (e2e)', () => {
   it('refuses a second club, before the questions and at the end', async () => {
     await fillIn('Second');
     const publish = data(texts.publish);
-    await hostClub(userId, 'First'); // for example, in another chat window
+    await hostClub(userId, 'First');
     await press(publish);
 
     expect(shown()).toContain(texts.alreadyHosting);
@@ -248,7 +247,7 @@ describe('Telegram host a club (e2e)', () => {
     expect(shown()).toMatch(new RegExp(`^${texts.dateInPast}\n\nStep 5 of 9`));
     expect(await clubs()).toEqual([]);
 
-    await say(DATE); // the other answers are still there
+    await say(DATE);
     expect(labels()).toContain(texts.publish);
     await press(data(texts.publish));
     expect(await clubs()).toHaveLength(1);

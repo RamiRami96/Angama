@@ -19,7 +19,6 @@ describe('Keyset pagination (e2e)', () => {
     user = await addUser(app);
   });
 
-  // The ids of every page, from the first to the last.
   const readAll = async (filters: Omit<ClubFiltersDto, 'cursor'> = {}) => {
     const pages: string[][] = [];
     let cursor: string | undefined;
@@ -37,7 +36,6 @@ describe('Keyset pagination (e2e)', () => {
     INSERT INTO "User" (id, name) SELECT 'user-' || n, 'User ' || n FROM generate_series(1, ${count}::int) n
   `;
 
-  // Two clubs share every start time, also the last of a page and the first of the next, so the id has to decide their order.
   const addClubs = (count: number, firstDay: string) => prisma.$executeRaw`
     INSERT INTO "Club" (id, "hostId", type, title, description, "startsAt", "durationMin", place, language, "seatsTotal")
     SELECT 'club-' || lpad(n::text, 2, '0'), 'user-' || n, 'game', 'Club ' || n, 'Play', ${firstDay}::timestamp + n / 2 * INTERVAL '1 day', 60, 'Online', 'English', 5
@@ -86,7 +84,6 @@ describe('Keyset pagination (e2e)', () => {
   it('does not skip a request when the first page was reviewed before the second was opened', async () => {
     const club = await addClub(app, user, { seatsTotal: 10 });
     await addUsers(7);
-    // The same time for everyone: the hardest case for the order.
     await prisma.$executeRaw`
       INSERT INTO "Application" (id, "userId", "clubId", message, "appliedAt")
       SELECT 'request-' || n, 'user-' || n, ${club}, 'hi', '2026-01-01' FROM generate_series(1, 7) n

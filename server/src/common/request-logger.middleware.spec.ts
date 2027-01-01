@@ -12,7 +12,6 @@ describe('RequestLoggerMiddleware', () => {
 
   beforeEach(() => vi.clearAllMocks());
 
-  // A fake request and response, and a function that finishes the response with a status code.
   const run = (headers: Record<string, string> = {}, url = '/clubs') => {
     const req = { method: 'GET', originalUrl: url, header: (name: string) => headers[name.toLowerCase()] } as unknown as AppRequest;
     const res = Object.assign(new EventEmitter(), { statusCode: 200, setHeader: vi.fn() });

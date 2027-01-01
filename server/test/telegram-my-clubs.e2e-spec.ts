@@ -47,7 +47,6 @@ describe('Telegram my clubs and profile (e2e)', () => {
 
   type Status = 'pending' | 'approved' | 'declined' | 'host';
 
-  // A club of somebody else that the user has a request for, or their own.
   const addClub = async (title: string, status: Status, hours = 24, seatsTotal = 5) => {
     const hostId = status === 'host' ? userId : (await prisma.user.create({ data: { name: 'Host' } })).id;
     const { id } = await prisma.club.create({
@@ -280,7 +279,7 @@ describe('Telegram my clubs and profile (e2e)', () => {
       expect(telegram.sent.find((body) => body.text === texts.startAgain)?.reply_markup).toEqual({ remove_keyboard: true });
       await vi.waitFor(() => expect(telegram.sent).toContainEqual(expect.objectContaining({ chat_id: 101, text: texts.messages.club_deleted('Zebra') })));
 
-      await press('me:deleted'); // an old button must not delete anybody else
+      await press('me:deleted');
       expect(await users()).toBe(1);
     });
 

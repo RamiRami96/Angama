@@ -30,7 +30,7 @@ describe('pnpm telegram set (e2e)', () => {
 
     const [menu] = telegram.bodies('setMyCommands') as unknown as { commands: { command: string }[]; scope: object }[];
     const names = menu.commands.map(({ command }) => `/${command}`);
-    expect(menu.scope).toEqual({ type: 'all_private_chats' }); // the bot is silent in groups
+    expect(menu.scope).toEqual({ type: 'all_private_chats' });
     expect(names).toEqual(texts.help.match(/^\/\w+/gm));
 
     for (const name of names) {

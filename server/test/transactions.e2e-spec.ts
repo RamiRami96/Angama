@@ -19,7 +19,6 @@ describe('Transactions (e2e)', () => {
   beforeEach(async () => {
     await resetDb(app);
     await prisma.$executeRaw`DELETE FROM "Outbox"`;
-    // The API only writes to the outbox, so nothing has to listen here.
     vi.stubEnv('RABBITMQ_URL', 'amqp://localhost:5999');
     host = await addUser(app);
     guest = await addUser(app);
@@ -87,11 +86,9 @@ describe('Transactions (e2e)', () => {
       await tx.$queryRaw`SELECT id FROM "Application" WHERE id = ${id} FOR UPDATE`;
       transactions.mockClear();
 
-      // Holds the club and waits for the request...
       const reviewing = Promise.allSettled([answer(app, host, id, 'approved')]);
       await new Promise((resolve) => setTimeout(resolve, 300));
 
-      // ...while this holds the request and waits for the club.
       await tx.$queryRaw`SELECT id FROM "Club" WHERE id = ${clubId} FOR UPDATE`;
 
       return { reviewing };

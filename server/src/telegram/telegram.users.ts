@@ -12,7 +12,6 @@ type NewTelegramUser = { telegramId: number; chatId: number; name: string; inter
 export class TelegramUsers {
     constructor(private readonly prisma: PrismaService) {}
 
-    // Only for the user who has just written or pressed a button: it means that they have not blocked the bot any more.
     async find(telegramId: number): Promise<TelegramUser | undefined> {
         const rows = await this.prisma.$queryRaw<(TelegramUser & { blocked: boolean })[]>`
             SELECT id, name, "telegramBlockedAt" IS NOT NULL AS blocked FROM "User" WHERE "telegramId" = ${telegramId}
@@ -27,7 +26,6 @@ export class TelegramUsers {
         return user;
     }
 
-    // The user has just written to the bot, so the bot can write to them.
     async comeBack(telegramId: number, chatId: number): Promise<TelegramUser | undefined> {
         const rows = await this.prisma.$queryRaw<TelegramUser[]>`
             UPDATE "User" SET "telegramChatId" = ${chatId}, "telegramBlockedAt" = NULL
@@ -38,7 +36,6 @@ export class TelegramUsers {
         return rows[0];
     }
 
-    // Safe to call again: a user who already exists is returned with their own name.
     async create({ telegramId, chatId, name, interestIds }: NewTelegramUser): Promise<TelegramUser> {
         if (!isValidName(name)) throw new BadRequestException('The name must have 2 to 50 characters');
 

@@ -12,7 +12,7 @@ export async function createTestApp(): Promise<INestApplication> {
 
   setupApp(app);
 
-  await app.listen(0, '127.0.0.1'); // without the address, macOS can share the port with another program, which then answers
+  await app.listen(0, '127.0.0.1');
   return app;
 }
 
@@ -23,10 +23,9 @@ export async function closeTestApp(app: INestApplication) {
 
 export async function resetDb(app: INestApplication) {
   await app.get(PrismaService).$executeRaw`TRUNCATE "Application", "Club", "User" CASCADE`;
-  await app.get(CacheService).invalidate(CLUBS_CACHE); // all users share the cached list, so it would outlive the test
+  await app.get(CacheService).invalidate(CLUBS_CACHE);
 }
 
-// Rate limits live in Redis, so they outlive the app that counted them.
 export async function resetRateLimits() {
   const redis = new Redis(process.env.REDIS_URL as string);
   const keys = await redis.keys('throttle:*');

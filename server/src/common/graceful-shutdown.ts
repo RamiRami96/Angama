@@ -12,7 +12,6 @@ export class GracefulShutdown implements BeforeApplicationShutdown {
     async beforeApplicationShutdown() {
         this.shuttingDown = true;
 
-        // A load balancer that polls /ready needs time to notice before the port closes.
         const delay = Number(process.env.SHUTDOWN_DELAY_MS ?? 0);
         if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
 

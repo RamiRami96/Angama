@@ -10,7 +10,6 @@ const USAGE = `Usage: pnpm telegram <command>
 
 const ALLOWED_UPDATES = ['message', 'callback_query'];
 
-// The same as in the help text of the bot (src/telegram/texts.ts)
 const MENU = [
     { command: 'start', description: 'Begin' },
     { command: 'cancel', description: 'Stop the current question' },
@@ -18,7 +17,6 @@ const MENU = [
     { command: 'help', description: 'Show what I can do' },
 ];
 
-// Only in private chats: the bot is silent in groups.
 const setMenu = (api) => api.setMyCommands(MENU, { scope: { type: 'all_private_chats' } });
 
 if (existsSync('.env')) process.loadEnvFile();
@@ -55,7 +53,6 @@ const commands = {
 
         for (let offset = 0; ;) {
             for (const update of await api.getUpdates({ offset, timeout: 30, allowed_updates: ALLOWED_UPDATES })) {
-                // Like Telegram: the same update again until the server accepts it.
                 while (!(await deliver(update))) await sleep(2000);
 
                 offset = update.update_id + 1;

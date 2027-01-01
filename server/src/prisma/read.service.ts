@@ -4,9 +4,8 @@ import { PrismaService } from './prisma.service.js';
 import { ReplicaService } from './replica.service.js';
 import { isUnavailable } from './unavailable.js';
 
-const MAX_LAG_MS = 2000; // must stay well below CHANGED_SECONDS in cache.service.ts
+const MAX_LAG_MS = 2000;
 
-// Sends a read to the replica when a slightly old answer is fine, and to the primary otherwise.
 @Injectable()
 export class ReadService implements OnModuleInit, OnApplicationShutdown {
     private readonly logger = new Logger(ReadService.name);
@@ -31,20 +30,18 @@ export class ReadService implements OnModuleInit, OnApplicationShutdown {
         clearInterval(this.timer);
     }
 
-    // key: the cache group that the answer depends on. If it changed a moment ago, the primary answers.
     async read<T>(key: string, work: (db: PrismaService) => Promise<T>): Promise<T> {
         if (!this.usable || await this.cache.changedRecently(key)) return work(this.primary);
 
         try {
             return await work(this.replica);
         } catch (error) {
-            if (isUnavailable(error)) throw error; // a slow query would only load the primary too
+            if (isUnavailable(error)) throw error;
 
             return work(this.primary);
         }
     }
 
-    // The lag is the age of the oldest write we know of that the replica does not have yet.
     async check() {
         let lag = Infinity;
 
@@ -61,7 +58,6 @@ export class ReadService implements OnModuleInit, OnApplicationShutdown {
 
             if (standby) lag = this.notReplayed.length ? Date.now() - this.notReplayed[0].at : 0;
         } catch {
-            // one of them does not answer: do not use the replica
         }
 
         const usable = lag < MAX_LAG_MS;

@@ -3,7 +3,6 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 import { addClub, addUser, answer, applyTo } from './actions.js';
 import { closeTestApp, createTestApp, resetDb } from './helpers.js';
 
-// These fail on a PostgreSQL that is not set to UTC when the app does not ask for UTC itself.
 describe('Saved times (e2e)', () => {
   let app: INestApplication;
   let host: string;

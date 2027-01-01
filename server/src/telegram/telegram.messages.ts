@@ -14,21 +14,19 @@ export const TELEGRAM_QUEUE = 'telegram';
 
 type Reminder = { userId: string; type: 'reminder'; clubId: string; startsAt: string };
 
-// With the name of the member: the account may be gone when this is sent.
 type MemberLeft = { userId: string; type: 'member_left'; clubId: string; clubTitle: string; memberName: string };
 
 type ClubChanged = { userId: string; type: 'club_changed'; clubId: string };
 
 export type TelegramMessage = Reminder | MemberLeft | ClubChanged | { userId: string; type: keyof typeof texts.messages; clubTitle: string; requestId?: string };
 
-const GAP_MS = 40; // 25 messages a second. Telegram allows about 30
-const MAX_WAIT_SECONDS = 10 * 60; // RabbitMQ gives a job to somebody else after 30 minutes without an answer
+const GAP_MS = 40;
+const MAX_WAIT_SECONDS = 10 * 60;
 
 export const isBotOn = () => process.env.TELEGRAM_BOT_ENABLED === 'true';
 
 const openClub = (clubId: string) => new InlineKeyboard().text(texts.openClub, `mine:open:${clubId}`);
 
-// Messages the bot sends by itself. queue() goes inside the transaction, sendNow() after it.
 @Injectable()
 export class TelegramMessages {
     private readonly logger = new Logger(TelegramMessages.name);
@@ -46,14 +44,12 @@ export class TelegramMessages {
         if (isBotOn() && process.env.RABBITMQ_URL) await this.outbox.add(TELEGRAM_QUEUE, message, db);
     }
 
-    // Only without RabbitMQ
     sendNow(message: TelegramMessage) {
         if (!isBotOn() || process.env.RABBITMQ_URL) return;
 
         this.deliver(message).catch((error: Error) => this.logger.error(`Could not send a message to ${message.userId}: ${error.message}`));
     }
 
-    // Throws only when another try can help.
     async deliver(message: TelegramMessage) {
         const { userId } = message;
         const rows = await this.prisma.$queryRaw<{ chatId: bigint }[]>`
@@ -80,14 +76,13 @@ export class TelegramMessages {
                 this.logger.log(`User ${userId} has blocked the bot`);
             } else if (code === 400) {
                 this.logger.error(`Telegram refused a message to ${userId}, it will not be sent: ${(error as Error).message}`);
-                Sentry.captureException(error, { tags: { queue: TELEGRAM_QUEUE } }); // it never gets to the dead queue
+                Sentry.captureException(error, { tags: { queue: TELEGRAM_QUEUE } });
             } else {
                 throw error;
             }
         }
     }
 
-    // Read when it is sent, not when it is queued, so the free seats are right. Nothing to say if the request is gone or decided.
     private async contentOf(message: TelegramMessage): Promise<{ text: string; buttons?: InlineKeyboard } | undefined> {
         if (message.type === 'reminder') return this.reminder(message);
         if (message.type === 'club_changed') return this.clubChanged(message);
@@ -105,7 +100,6 @@ export class TelegramMessages {
         return request?.status === 'pending' ? formatRequest(request) : undefined;
     }
 
-    // Nothing to say if the club was closed or moved, has started, or the user has left it.
     private async reminder({ userId, clubId, startsAt }: Reminder) {
         const [club] = await this.prisma.$queryRaw<{ title: string; startsAt: Date; place: string }[]>`
             SELECT title, "startsAt", place FROM "Club" c
@@ -122,7 +116,6 @@ export class TelegramMessages {
         };
     }
 
-    // What is true now, also after several changes. Nothing to say if the club was closed or has started, or the user is not in it any more.
     private async clubChanged({ userId, clubId }: ClubChanged) {
         const [club] = await this.prisma.$queryRaw<{ title: string; startsAt: Date; durationMin: number; place: string; language: string }[]>`
             SELECT c.title, c."startsAt", c."durationMin", c.place, c.language FROM "Club" c
@@ -169,7 +162,6 @@ export class TelegramMessages {
         this.nextSendAt = turn + GAP_MS;
         await sleep(turn - now);
 
-        // The limit is for the whole bot, so everybody waits, not only the message that was refused.
         while (this.pausedUntil > Date.now()) await sleep(this.pausedUntil - Date.now());
     }
 }

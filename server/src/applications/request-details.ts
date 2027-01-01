@@ -16,7 +16,6 @@ export type RequestDetails = {
     hasStarted: boolean;
 }
 
-// One request, as its organizer sees it. A plain service, because the worker has no QueryBus.
 @Injectable()
 export class RequestDetailsService {
     constructor(private readonly prisma: PrismaService) {}

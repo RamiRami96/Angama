@@ -22,10 +22,9 @@ export type FullDraft = {
 export type ClubDraft = Partial<FullDraft>;
 export type Question = keyof FullDraft;
 
-// In the order they are asked. The day and the time are two halves of one step.
 const STEPS: Question[][] = [['title'], ['type'], ['description'], ['interestIds'], ['day', 'startsAt'], ['durationMin'], ['language'], ['place'], ['seatsTotal']];
 
-const PLACE_MAX = 100; // the bot shows no more than this
+const PLACE_MAX = 100;
 
 export const nextQuestion = (draft: ClubDraft) => STEPS.flat().find((question) => draft[question] === undefined);
 
@@ -34,12 +33,10 @@ export const isFull = (draft: ClubDraft): draft is FullDraft => !nextQuestion(dr
 export const stepOf = (question: Question) =>
     texts.step(STEPS.findIndex((questions) => questions.includes(question)) + 1, STEPS.length);
 
-// How far the user is with the questions that take more than one press.
 export type Progress = { day?: string; interestIds?: number[] };
 
 type Answer = { answer: ClubDraft } | { problem: string };
 
-// "on:3" and "off:3" change the choice, "done" ends it.
 export function readInterests(text: string, chosen: number[], interests: Interest[]): Answer | { chosen: number[] } {
     if (text === 'done') return chosen.length ? { answer: { interestIds: chosen } } : { problem: texts.chooseInterest };
 
@@ -53,7 +50,6 @@ export function readInterests(text: string, chosen: number[], interests: Interes
     return { chosen: action === 'on' ? [...others, id] : others };
 }
 
-// Typed answers and buttons come here, because the data of a button can be changed too.
 export function readAnswer(question: Exclude<Question, 'interestIds'>, text: string, draft: ClubDraft, now = new Date()): Answer {
     if (question === 'day' || question === 'startsAt') return readWhen(question, text, draft, now);
 
@@ -83,7 +79,7 @@ function read(question: Exclude<Question, 'day' | 'startsAt' | 'interestIds'>, t
             return language && { language };
         }
         case 'place':
-            if (/^online$/i.test(line)) return { place: 'Online' }; // the filter looks for exactly this word
+            if (/^online$/i.test(line)) return { place: 'Online' };
             return length(line, PLACE_MIN, PLACE_MAX) ? { place: line } : undefined;
         case 'seatsTotal': {
             const seatsTotal = /^\d{1,2}$/.test(text) ? Number(text) : 0;

@@ -11,7 +11,6 @@ export type ClubListItem = Omit<ClubRow, 'organizerId' | 'organizerName'> & {
     organizer: { id: string; name: string };
 }
 
-// One club, opened by a user.
 export type ClubDetails = ClubListItem & { interests: string[] };
 
 export type ClubsPage = {

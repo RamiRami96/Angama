@@ -15,7 +15,7 @@ export class CleanupService {
             await this.remove(this.prisma.$executeRaw`DELETE FROM "ProcessedMessage" WHERE "processedAt" < (NOW() AT TIME ZONE 'UTC') - INTERVAL '7 days'`);
         } catch (error) {
             Sentry.captureException(error, { tags: { job: 'cleanup' } });
-            throw error; // the scheduler writes it to the log
+            throw error;
         }
     }
 

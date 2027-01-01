@@ -3,8 +3,6 @@ import { zoneName } from './parse-date.js';
 
 const privacyHint = 'Press /privacy to see what I save about you.';
 
-// All texts of the bot are here, so that languages can be added later.
-// They are sent as plain text. With HTML, names from users would have to be escaped.
 export const texts = {
     askName: `Welcome to äñgämä, speaking clubs and social games. ${privacyHint}\n\nWhat is your name? Use 2 to 50 characters.`,
     badName: 'The name must have 2 to 50 characters. Please send it again.',
@@ -16,7 +14,6 @@ export const texts = {
     welcomeBack: (name: string) => `Welcome back, ${name}!\n\nPress Find a club to see what is coming up.`,
     startFirst: 'Press /start first.',
     help: 'Find a club - filter and search upcoming clubs\nHost a club - create your own club\nMy clubs - your clubs and requests\nProfile - your name, city and interests\n/start - begin\n/cancel - stop the current question\n/privacy - what I save about you\n/help - show this list',
-    // Must stay true: change it together with what the bot saves, shows or deletes.
     privacy: (): string => [
         'What I save',
         '• Your Telegram ID, so that I know you and can write to you',
@@ -173,7 +170,6 @@ export const texts = {
     decision: { approved: '✅ Approved', declined: '❌ Declined' },
     requestGone: 'This request no longer exists.',
 
-    // Sent by the worker
     reminder: (title: string) => `"${title}" starts soon.`,
     memberLeft: (name: string, title: string) => `${name} left "${title}". Their seat is free again.`,
     clubChanged: (title: string) => `The organizer changed "${title}". This is the plan now:`,

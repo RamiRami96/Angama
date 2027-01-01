@@ -8,7 +8,6 @@ import { WebhookGuard } from './webhook.guard.js';
 export class TelegramController {
     constructor(private readonly updates: TelegramUpdates) {}
 
-    // Any answer except 2xx makes Telegram send the update again.
     @Post('webhook')
     @HttpCode(HttpStatus.OK)
     async webhook(@Body() update: Update): Promise<void> {

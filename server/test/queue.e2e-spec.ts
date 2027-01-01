@@ -128,7 +128,7 @@ describe('RabbitMQ queue (needs RabbitMQ on localhost:5672)', () => {
   });
 
   it('leaves work for a second worker when the first one is busy', async () => {
-    const busy = vi.fn(() => new Promise<void>(() => undefined)); // never finishes
+    const busy = vi.fn(() => new Promise<void>(() => undefined));
     const second = vi.fn(async () => undefined);
     const secondWorker = new QueueService();
     await service.consume(queue, busy);
@@ -152,7 +152,7 @@ describe('RabbitMQ queue (needs RabbitMQ on localhost:5672)', () => {
     await vi.waitFor(() => expect(handler).toHaveBeenCalledTimes(1));
 
     await (service as unknown as { connection: { close: () => Promise<void> } }).connection.close();
-    finish(); // the old channel is closed, so this job cannot be acknowledged
+    finish();
 
     await vi.waitFor(() => expect(handler).toHaveBeenCalledTimes(2), { timeout: 8000 });
     finish();
@@ -172,7 +172,6 @@ describe('RabbitMQ queue (needs RabbitMQ on localhost:5672)', () => {
     const handler = vi.fn(async () => undefined);
     await service.consume(queue, handler);
 
-    // What RabbitMQ also does to a job without an answer for 30 minutes
     const channel = await (service as unknown as { channel: Promise<{ assertQueue: (name: string, options: object) => Promise<unknown> }> }).channel;
     await expect(channel.assertQueue(queue, { durable: false })).rejects.toThrow('PRECONDITION_FAILED');
 

@@ -17,18 +17,16 @@ import { shareButton } from './share.js';
 import { TelegramUsers } from './telegram.users.js';
 import { texts } from './texts.js';
 
-type View = { text: string; buttons: InlineKeyboard; answer?: string }; // answer: shown for a moment after the press
+type View = { text: string; buttons: InlineKeyboard; answer?: string };
 
 const toMyClubs = () => new InlineKeyboard().text(texts.toMyClubs, 'mine:page:0');
 
-// The user is not the host, or the club is closed.
 const ignoreNotHosting = (error: unknown) => {
     if (error instanceof NotFoundException || error instanceof ForbiddenException) return undefined;
 
     throw error;
 };
 
-// What a host can do with their club: answer the waiting requests, see who is coming, remove them and close it.
 @Injectable()
 export class HostedClub {
     constructor(
@@ -56,7 +54,6 @@ export class HostedClub {
         return composer;
     }
 
-    // The club with everything its host can do.
     async show(club: ClubDetails, userId: string, botName: string): Promise<View> {
         const { total } = await this.queries.execute(new FindRequestsQuery(club.id, userId, undefined));
 
@@ -91,14 +88,13 @@ export class HostedClub {
         const page = await this.queries.execute(new FindRequestsQuery(clubId, userId, cursor)).catch(ignoreNotHosting);
 
         if (!page) return { text: texts.notHosting, buttons: toMyClubs() };
-        if (!page.items.length && cursor) return this.list(clubId, userId); // the rest was answered or withdrawn
+        if (!page.items.length && cursor) return this.list(clubId, userId);
 
         const buttons = new InlineKeyboard();
 
         for (const { id, user } of page.items) buttons.text(cut(user.name, 40), `waiting:open:${id}`).row();
 
         if (cursor) buttons.text(texts.firstPage, `waiting:first:${clubId}`);
-        // The cursor is too long for a button, so the button names the last request on this page.
         if (page.nextCursor) buttons.text(texts.next, `waiting:after:${page.items.at(-1)!.id}`);
 
         buttons.row().text(texts.toClub, `mine:open:${clubId}`);
@@ -127,7 +123,6 @@ export class HostedClub {
 
         if (!members) return { text: texts.notHosting, buttons: toMyClubs() };
 
-        // Cut shorter than in other places, so that a full club fits into one message.
         const lines = members.map(({ name, city }, i) => `${i + 1}. ${cut(name, 40)}${city && `, ${cut(city, 20)}`}`);
 
         const names = members.map(({ id, name }, i) => InlineKeyboard.text(`${i + 1}. ${cut(name, 20)}`, `member:open:${id}`));
@@ -165,14 +160,12 @@ export class HostedClub {
             await this.commands.execute(new RemoveMemberCommand(requestId, userId));
         } catch (error) {
             if (error instanceof ClubStartedException) answer = texts.clubStarted;
-            // Not a member also when this press runs again: the guest is removed already.
             else if (!(error instanceof NotMemberException)) ignoreNotHosting(error);
         }
 
         return this.backToMembers(await this.requests.find(requestId, userId), userId, answer);
     }
 
-    // No request: the guest has left, or the user is not the host.
     private async backToMembers(request: RequestDetails | undefined, userId: string, answer: string): Promise<View> {
         return request ? { ...await this.members(request.clubId, userId), answer } : { text: texts.requestGone, buttons: toMyClubs() };
     }
@@ -188,7 +181,6 @@ export class HostedClub {
     }
 
     private async close(clubId: string, userId: string) {
-        // Not found also when this press runs again: the club is closed already.
         await this.commands.execute(new DeleteClubCommand(clubId, userId)).catch((error: unknown) => {
             if (!(error instanceof NotFoundException)) throw error;
         });

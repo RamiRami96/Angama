@@ -25,10 +25,9 @@ import { closeTestApp, createTestApp, resetDb } from './helpers.js';
 
 const url = 'amqp://localhost:5672';
 const HOUR = 60 * 60 * 1000;
-const GUEST = 7_000_000_042; // larger than 32 bits
+const GUEST = 7_000_000_042;
 const HOST = 43;
 
-// The worker of a developer may use the same RabbitMQ, so the tests have their own queues.
 const prefix = `test-${randomUUID()}-`;
 
 class TestQueues extends QueueService {
@@ -273,7 +272,6 @@ describe('Messages from the bot (e2e, needs RabbitMQ on localhost:5672)', () => 
 
     const startIn = (minutes: number) => prisma.club.update({ where: { id: clubId }, data: { startsAt: inMinutes(minutes), createdAt: inMinutes(-1000) } });
 
-    // Queues the reminders while no worker can send them, changes something, and lets a worker go on.
     const changeBeforeSending = async (change: () => Promise<unknown>) => {
       await stopWorker(worker!);
       await remind();
@@ -420,7 +418,7 @@ describe('Messages from the bot (e2e, needs RabbitMQ on localhost:5672)', () => 
     ['failed', 1, [{ status: 502 }]],
     ['refused', 1, [{ status: 400 }]],
     ['blocked', 1, [{ status: 403 }]],
-    ['failed', 0, [{ status: 429, body: { parameters: { retry_after: 1 } } }]], // waiting for a turn is not a failure
+    ['failed', 0, [{ status: 429, body: { parameters: { retry_after: 1 } } }]],
   ])('counts "%s" messages: %i', async (result, expected, answers) => {
     const count = async () => (await telegramMessages.get()).values.find(({ labels }) => labels.result === result)?.value ?? 0;
     const before = await count();

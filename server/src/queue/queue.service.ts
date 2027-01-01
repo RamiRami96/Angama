@@ -4,7 +4,7 @@ import { ChannelModel, ConfirmChannel, connect, ConsumeMessage } from 'amqplib';
 
 const MAX_ATTEMPTS = 3;
 const RECONNECT_MS = 3000;
-const PREFETCH = 10; // jobs one worker takes from a queue at a time, the rest wait for other workers
+const PREFETCH = 10;
 
 type Handler = (message: any) => Promise<void>;
 
@@ -68,7 +68,6 @@ export class QueueService implements OnApplicationShutdown {
             try {
                 await this.process(channel, queue, handler, message);
             } catch (error) {
-                // The connection dropped during the job, so nothing can be sent on this channel. RabbitMQ delivers the message again.
                 this.logger.warn(`Could not answer RabbitMQ about a job from "${queue}": ${(error as Error).message}`);
             }
         });
@@ -92,7 +91,6 @@ export class QueueService implements OnApplicationShutdown {
 
             this.logger.error(`A job from "${queue}" failed (attempt ${attempt} of ${MAX_ATTEMPTS}): ${(error as Error).message}`);
 
-            // Only the last time: most jobs work at the next attempt. Without the job itself, it can hold names.
             if (attempt >= MAX_ATTEMPTS) Sentry.captureException(error, { tags: { queue } });
 
             channel.sendToQueue(attempt >= MAX_ATTEMPTS ? `${queue}.dead` : `${queue}.retry.${attempt}`, message.content, {
@@ -120,11 +118,8 @@ export class QueueService implements OnApplicationShutdown {
             const channel = await opened.createConfirmChannel();
 
             channel.on('error', (error) => this.logger.error(`RabbitMQ channel: ${error.message}`));
-            // RabbitMQ can close only the channel. Nothing works without it, so start again with a new connection.
-            // setImmediate: the channel also closes in the middle of closing the connection, and that must finish first.
             channel.on('close', () => setImmediate(() => void opened.close().catch(() => undefined)));
 
-            // RabbitMQ may have lost its queues, and it drops a message for a queue that does not exist.
             for (const queue of this.consumers.keys()) await this.createQueues(channel, queue);
 
             this.connection = opened;

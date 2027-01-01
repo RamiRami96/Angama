@@ -1,5 +1,4 @@
 #!/bin/sh
-# Starts Alertmanager. It cannot read environment variables, so this writes the token and the chat ID to files.
 set -e
 umask 077
 

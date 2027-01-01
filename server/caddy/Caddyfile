@@ -1,6 +1,4 @@
-# HTTPS in front of nginx. Caddy gets the certificate for DOMAIN from Let's Encrypt and renews it by itself.
 {$DOMAIN} {
-	# Only what has to be reachable: Telegram, and the address for an uptime check
 	@public path /telegram/webhook /ready
 
 	handle @public {

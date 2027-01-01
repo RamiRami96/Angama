@@ -78,7 +78,6 @@ describe('Telegram find clubs (e2e)', () => {
     await press(data(texts.showClubs));
   };
 
-  // Presses Next until it is gone.
   const allTitles = async () => {
     const titles = [title()];
 
@@ -214,12 +213,12 @@ describe('Telegram find clubs (e2e)', () => {
       await addClub('Debate club', about(2));
       await addClub('Mafia club', { ...about(2, 3), type: 'game', startsAt: new Date(Date.now() + 2 * DAY) });
       await addClub('English club', { ...about(1), startsAt: new Date(Date.now() + 3 * DAY) });
-      await addClub('Old club', { startsAt: new Date(Date.now() + 4 * DAY) }); // from before clubs had interests
+      await addClub('Old club', { startsAt: new Date(Date.now() + 4 * DAY) });
     });
 
     it.each([
       [['Mafia'], ['Mafia club']],
-      [['Mafia', 'Debate'], ['Debate club', 'Mafia club']], // at least one of them, and every club once
+      [['Mafia', 'Debate'], ['Debate club', 'Mafia club']],
       [['English', 'Mafia'], ['Mafia club', 'English club']],
       [[], ['Debate club', 'Mafia club', 'English club', 'Old club']],
     ])('shows clubs about %j', async (names, expected) => {

@@ -1,7 +1,7 @@
 import { nextQuestion, readAnswer, readInterests, type ClubDraft, type Question } from './club-draft.js';
 import { texts } from './texts.js';
 
-const NOW = new Date('2030-01-15T10:00:00.000Z'); // 15:00 in Almaty
+const NOW = new Date('2030-01-15T10:00:00.000Z');
 type Asked = Exclude<Question, 'interestIds'>;
 const read = (question: Asked, text: string, draft: ClubDraft = {}) => readAnswer(question, text, draft, NOW);
 const answer = (value: ClubDraft) => ({ answer: value });

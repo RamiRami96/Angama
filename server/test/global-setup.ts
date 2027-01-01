@@ -1,8 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { testDatabaseUrl } from './test-env.js';
 
-// Runs once before all e2e tests: creates the test database if it is missing
-// and applies every migration to it.
 export default function setup() {
   try {
     execFileSync('node_modules/.bin/prisma', ['migrate', 'deploy', '--config', 'prisma7.config.ts'], {

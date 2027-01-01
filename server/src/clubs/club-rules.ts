@@ -1,4 +1,3 @@
-// What a club may look like.
 export const CLUB_TYPES = ['speaking', 'game'] as const;
 export const TITLE_MIN = 3;
 export const TITLE_MAX = 60;

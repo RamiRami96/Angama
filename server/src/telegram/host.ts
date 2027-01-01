@@ -15,7 +15,6 @@ import { isMenuButton } from './menu.js';
 import { TelegramUsers, type TelegramUser } from './telegram.users.js';
 import { texts } from './texts.js';
 
-// Asks for a new club step by step and publishes it.
 @Injectable()
 export class Host {
     constructor(
@@ -67,7 +66,6 @@ export class Host {
                 return answerPress(ctx);
             }
 
-            // Pressed twice: the first press has already created the club.
             if (!await this.showHosted(ctx, texts.alreadyHosting, user.id)) return next();
 
             await answerPress(ctx);
@@ -103,7 +101,7 @@ export class Host {
     private async answer(ctx: BotContext, { id, draft, interestIds = [] }: { id: number; draft: ClubDraft; interestIds?: number[] }, text: string, user: TelegramUser) {
         const question = nextQuestion(draft);
 
-        if (!question) return this.ask(ctx, id, draft, user); // the summary waits for a button
+        if (!question) return this.ask(ctx, id, draft, user);
 
         const result = question === 'interestIds' ? readInterests(text, interestIds, await this.users.interests()) : readAnswer(question, text, draft);
 
@@ -113,7 +111,6 @@ export class Host {
         return this.ask(ctx, id, { ...draft, ...result.answer }, user);
     }
 
-    // The next question, or the summary after the last one.
     private async ask(ctx: BotContext, id: number, draft: ClubDraft, user: TelegramUser, problem?: string, chosen: number[] = []) {
         const question = nextQuestion(draft);
         const text = isFull(draft)
@@ -138,7 +135,6 @@ export class Host {
                 return this.ask(ctx, id, { ...draft, day: undefined, startsAt: undefined }, user, texts.dateInPast);
             }
 
-            // Also when this press runs again after Telegram failed: the club is there, so show it.
             if (!(error instanceof AlreadyHostingException)) throw error;
 
             title = texts.alreadyHosting;
@@ -148,14 +144,12 @@ export class Host {
         ctx.session = undefined;
     }
 
-    // Exactly what other users will see.
     private async preview(draft: FullDraft, user: TelegramUser) {
         const interests = (await this.users.interests()).filter(({ id }) => draft.interestIds.includes(id)).map(({ name }) => name);
 
         return formatClub({ ...draft, interests, startsAt: new Date(draft.startsAt), seatsTaken: 0, myStatus: 'none', organizer: user });
     }
 
-    // False when the user hosts no club.
     private async showHosted(ctx: BotContext, title: string, userId: string) {
         const { hostedClubId } = await this.me.findMe(userId);
         const club = hostedClubId ? await findClub(this.queries, hostedClubId, userId) : undefined;

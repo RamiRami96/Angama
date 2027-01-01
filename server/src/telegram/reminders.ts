@@ -4,7 +4,6 @@ import * as Sentry from '@sentry/node';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isBotOn, TELEGRAM_QUEUE } from './telegram.messages.js';
 
-// Runs in the worker. Queues one message for the host and each member, 2 hours before their club starts.
 @Injectable()
 export class Reminders {
     private readonly logger = new Logger(Reminders.name);
@@ -15,9 +14,6 @@ export class Reminders {
     async run() {
         if (!isBotOn() || !process.env.RABBITMQ_URL) return;
 
-        // The id is the same in every worker and every minute, so a reminder is queued once. Rows stay in the outbox
-        // for 7 days, much longer than the 2 hours. Sorted, so two workers cannot wait for each other.
-        // People who joined, and hosts who published, in the last 2 hours do not need a reminder.
         await this.prisma.$executeRaw`
             INSERT INTO "Outbox" (id, queue, payload)
             SELECT concat_ws(':', 'reminder', c.id, u.id, c."startsAt"), ${TELEGRAM_QUEUE},

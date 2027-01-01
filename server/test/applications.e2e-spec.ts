@@ -148,7 +148,6 @@ describe('Clubs and applications (e2e)', () => {
   });
 
   describe('when the club is full', () => {
-    // Too small to create with the bot, but the shortest way to a full club.
     const addOneSeatClub = () => addClub(app, host, { seatsTotal: 1 });
 
     it('refuses new applications', async () => {

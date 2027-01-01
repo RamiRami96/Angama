@@ -21,7 +21,6 @@ function nextDays(now: Date) {
     });
 }
 
-// Label and value of the common answers. The other questions are answered in words.
 function commonAnswers(question: Question, draft: ClubDraft, now: Date): string[][] {
     switch (question) {
         case 'type': return CLUB_TYPES.map((type) => [texts.clubType[type], type]);
@@ -35,14 +34,12 @@ function commonAnswers(question: Question, draft: ClubDraft, now: Date): string[
     }
 }
 
-// The prefix says who reads the answer: 'host' makes a new club, 'set' changes one.
 export function hostButtons(question: Question, draft: ClubDraft, now = new Date(), prefix: 'host' | 'set' = 'host') {
     const buttons = commonAnswers(question, draft, now).map(([label, value]) => InlineKeyboard.text(label, `${prefix}:${question}:${value}`));
 
     return buttons.length ? InlineKeyboard.from([buttons]).toFlowed(question === 'seatsTotal' ? 4 : 3) : undefined;
 }
 
-// The ID ties the buttons to the club above them, so an old summary cannot publish a newer one.
 export const summaryButtons = (id: number) => new InlineKeyboard()
     .text(texts.publish, `host:publish:${id}`).row()
     .text(texts.startOver, `host:again:${id}`).text(texts.cancel, `host:cancel:${id}`);

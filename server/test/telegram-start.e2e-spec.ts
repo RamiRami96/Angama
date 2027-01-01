@@ -56,7 +56,7 @@ describe('Telegram start and account (e2e)', () => {
       await press(button('English'));
       await press(button('Mafia'));
       await press(button('Debate'));
-      await press(button('Debate')); // changed their mind
+      await press(button('Debate'));
       expect(telegram.buttons.map(({ text }) => text).slice(0, 3)).toEqual(['✅ English', 'Debate', '✅ Mafia']);
       expect(await users()).toEqual([]);
 
@@ -118,7 +118,7 @@ describe('Telegram start and account (e2e)', () => {
 
       expect((await users())[0].name).toBe('<b>Dana</b>');
       expect(lastText()).toBe(texts.welcome('<b>Dana</b>'));
-      expect(telegram.sent.every((body) => !('parse_mode' in body))).toBe(true); // plain text, so nothing to escape
+      expect(telegram.sent.every((body) => !('parse_mode' in body))).toBe(true);
     });
 
     it('gets a name of one line, so it cannot look like other lines of a message', async () => {
@@ -158,7 +158,7 @@ describe('Telegram start and account (e2e)', () => {
       await say('/start');
       await press(button('English'));
       const done = pressUpdate(button('Done'));
-      telegram.answers = [{}, { status: 500 }]; // the question is changed, the welcome message is not sent
+      telegram.answers = [{}, { status: 500 }];
 
       await send(app, done).expect(HttpStatus.INTERNAL_SERVER_ERROR);
       telegram.answers = [{ status: 400, body: { description: 'Bad Request: message is not modified' } }];
@@ -302,7 +302,7 @@ describe('Telegram start and account (e2e)', () => {
       await send(app, textUpdate(`/start club_${id}`, 42, 'D')).expect(HttpStatus.OK);
       expect(lastText()).toBe(texts.askName);
       await send(second, textUpdate('Dana')).expect(HttpStatus.OK);
-      await say('what?'); // asks again
+      await say('what?');
       await press(button('English'));
       const done = pressUpdate(button('Done'));
       await send(second, done).expect(HttpStatus.OK);

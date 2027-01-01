@@ -9,7 +9,6 @@ import { clubInLink } from './share.js';
 import { TelegramUsers } from './telegram.users.js';
 import { texts } from './texts.js';
 
-// Creates the account: a name, if the one from Telegram does not fit, and interests.
 @Injectable()
 export class SignUp {
     constructor(

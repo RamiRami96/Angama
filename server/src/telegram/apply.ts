@@ -13,7 +13,6 @@ import { cut } from './format-club.js';
 import { TelegramUsers } from './telegram.users.js';
 import { texts } from './texts.js';
 
-// Why the club cannot be joined. Anything else is a real error.
 function reasonOf(error: unknown) {
     if (error instanceof NotFoundException) return texts.clubDeleted;
     if (error instanceof ClubStartedException) return texts.clubStarted;
@@ -34,7 +33,6 @@ export class Apply {
         private readonly users: TelegramUsers,
     ) {}
 
-    // The button under a club. For the user only: the command checks everything again.
     async buttonFor(club: ClubListItem, userId: string) {
         if (club.myStatus === 'none' && club.seatsTaken < club.seatsTotal) return InlineKeyboard.text(texts.apply, `apply:start:${club.id}`);
 
@@ -91,7 +89,6 @@ export class Apply {
                 await this.commands.execute(new ApplyToClubCommand(clubId, user.id, message));
                 await this.showRequest(ctx, clubId, title, user.id);
             } catch (error) {
-                // Also when this press runs again after Telegram failed: the request is there, so show it.
                 if (error instanceof AlreadyAppliedException) await this.showRequest(ctx, clubId, title, user.id);
                 else await changeMessage(ctx, reasonOf(error));
             }
@@ -157,7 +154,6 @@ export class Apply {
         return (await this.me.findAllApplications(userId)).find(({ club }) => club.id === clubId);
     }
 
-    // Only to answer before the user writes a message. The command decides.
     private whyNot(club: ClubListItem | undefined) {
         if (!club) return texts.clubDeleted;
         if (club.myStatus !== 'none') return texts.myStatus[club.myStatus as keyof typeof texts.myStatus];

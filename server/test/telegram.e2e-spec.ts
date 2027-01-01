@@ -29,7 +29,6 @@ describe('Telegram webhook (e2e)', () => {
     app = await createTestApp();
     second = await createTestApp();
 
-    // A server that has just started is not connected to Redis yet, and fails the first updates.
     for (const server of [app, second]) await vi.waitFor(() => server.get(CacheService).isMarked('ready?'));
   });
 
@@ -188,7 +187,7 @@ describe('Telegram webhook (e2e)', () => {
       const before = await limited();
       const update = textUpdate('hello', 42);
       await send(app, update).expect(HttpStatus.OK);
-      await send(second, update).expect(HttpStatus.OK); // the same update again
+      await send(second, update).expect(HttpStatus.OK);
       await send(second, textUpdate('/start', 42)).expect(HttpStatus.OK);
       expect(telegram.sent).toEqual([expect.objectContaining({ chat_id: 42, text: texts.tooMany })]);
 
@@ -202,7 +201,7 @@ describe('Telegram webhook (e2e)', () => {
       await send(app, startUpdate(43)).expect(HttpStatus.OK);
       expect(telegram.sent).toEqual([expect.objectContaining({ chat_id: 43, text: texts.askInterests })]);
 
-      await resetRateLimits(); // what the expiry time does after a minute
+      await resetRateLimits();
       await send(app, startUpdate(42)).expect(HttpStatus.OK);
       expect(telegram.sent[1]).toMatchObject({ chat_id: 42, text: texts.askInterests });
     });

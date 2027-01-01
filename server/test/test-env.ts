@@ -1,7 +1,5 @@
 import 'dotenv/config';
 
-// The e2e tests never touch your dev database: they use the same server
-// with "_test" added to the database name (angama -> angama_test).
 export function testDatabaseUrl(): string {
   const base = process.env.DATABASE_URL;
 

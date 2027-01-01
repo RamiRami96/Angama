@@ -1,8 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -31,7 +26,7 @@ model User {
 
   telegramId        BigInt?   @unique
   telegramChatId    BigInt?
-  telegramBlockedAt DateTime? // the user blocked the bot, so it cannot write to them
+  telegramBlockedAt DateTime?
 
   interests    Interest[]
   hostedClub   Club?
@@ -55,7 +50,6 @@ model Club {
   interests    Interest[]
   applications Application[]
 
-  // For search only, filled by PostgreSQL (see the club_search migration)
   searchText   String                   @default("") @ignore
   searchVector Unsupported("tsvector")? @default(dbgenerated("to_tsvector('english'::regconfig, ((title || ' '::text) || description))"))
 

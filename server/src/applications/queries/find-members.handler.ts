@@ -4,7 +4,6 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import type { Member } from '../applications.model.js';
 import { FindMembersQuery } from './find-members.query.js';
 
-// No pages: a club has at most SEATS_MAX members.
 @QueryHandler(FindMembersQuery)
 export class FindMembersHandler implements IQueryHandler<FindMembersQuery> {
     constructor(private readonly prisma: PrismaService) {}

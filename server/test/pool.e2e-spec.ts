@@ -31,7 +31,6 @@ describe('Database pool and timeouts (e2e)', () => {
   const ready = () => request(app.getHttpServer()).get('/ready');
   const errorOf = (work: Promise<unknown>) => work.then(() => undefined, (error: unknown) => error);
 
-  // Runs the work while these transactions are open.
   const whileOpen = async <T>(count: number, work: () => Promise<T>) => {
     let finish = () => {};
     const finished = new Promise<void>((resolve) => { finish = resolve; });

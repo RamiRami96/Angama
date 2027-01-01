@@ -11,7 +11,6 @@ type Button = { text: string; callback_data: string; url?: string };
 type Body = { chat_id?: number; text?: string; reply_markup?: { inline_keyboard?: Button[][] } };
 type Answer = { status?: number; body?: object; delayMs?: number };
 
-// Stands in for api.telegram.org: keeps every call it accepts and answers what the test asks for.
 export class FakeTelegram {
   calls: { method: string; body: Body }[] = [];
   sentAt: number[] = [];
@@ -29,7 +28,6 @@ export class FakeTelegram {
     return this.calls.filter((call) => call.method === method).map(({ body }) => body);
   }
 
-  // The buttons the user sees now, in the message that was sent or changed last.
   get buttons() {
     const last = this.calls.findLast(({ method }) => method === 'sendMessage' || method === 'editMessageText');
 
@@ -82,7 +80,7 @@ export function turnBotOn(apiUrl: string) {
   vi.stubEnv('TELEGRAM_API_URL', apiUrl);
 }
 
-let lastId = Date.now(); // Redis remembers the updates of the last run
+let lastId = Date.now();
 
 export const nextUpdateId = () => ++lastId;
 

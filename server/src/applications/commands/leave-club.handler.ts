@@ -30,7 +30,6 @@ export class LeaveClubHandler implements ICommandHandler<LeaveClubCommand> {
 
             const { hostId, title, memberName, hasStarted } = rows[0];
 
-            // After the start it is no news for the host.
             const telegram: TelegramMessage | undefined = hasStarted ? undefined : { userId: hostId, type: 'member_left', clubId, clubTitle: title, memberName };
 
             if (telegram) await this.messages.queue(telegram, tx);

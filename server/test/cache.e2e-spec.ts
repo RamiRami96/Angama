@@ -20,7 +20,6 @@ describe('Club list cache (e2e)', () => {
 
   const list = async (userId: string) => (await findClubs(app, userId)).items;
 
-  // Nobody invalidates the cache here, so an answer with the old title came from Redis.
   const changeBehindTheCache = () => app.get(PrismaService).$executeRaw`UPDATE "Club" SET title = 'Changed'`;
 
   it('shares the cached clubs between users, and asks the database only for myStatus', async () => {
@@ -31,7 +30,6 @@ describe('Club list cache (e2e)', () => {
     await changeBehindTheCache();
     queries.mockClear();
 
-    // Redis keeps JSON, so the dates of a cached club are text.
     expect(await list(guest)).toEqual([{ ...first, startsAt: new Date(first.startsAt).toISOString(), myStatus: 'none' }]);
     expect(queries).toHaveBeenCalledTimes(1);
   });
@@ -95,13 +93,13 @@ describe('Club list cache (e2e)', () => {
 
   it('still lists and saves changes when Redis does not work', async () => {
     const original = process.env.REDIS_URL;
-    process.env.REDIS_URL = 'redis://127.0.0.1:1'; // nothing listens here
+    process.env.REDIS_URL = 'redis://127.0.0.1:1';
     const brokenApp = await createTestApp();
     process.env.REDIS_URL = original;
 
     try {
       const host = await addUser(brokenApp);
-      await addClub(brokenApp, host); // a change must not fail because the cache cannot be invalidated
+      await addClub(brokenApp, host);
 
       expect((await findClubs(brokenApp, host)).items).toHaveLength(1);
     } finally {

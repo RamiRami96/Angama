@@ -32,20 +32,17 @@ const FILTERS: Record<Filter, ClubFiltersDto> = {
 const isFilter = (key: string): key is Filter => Object.hasOwn(FILTERS, key);
 const allFilters = Object.keys(FILTERS).filter(isFilter);
 
-const SEARCH_SECONDS = 24 * 60 * 60; // the privacy text names it
+const SEARCH_SECONDS = 24 * 60 * 60;
 
 type Choice = { chosen: Filter[]; interestIds?: number[]; text?: string };
 
-// The filter menu. Only the newest one of a chat works: an older one would show filters that are not chosen any more.
 type Menu = Choice & { id: number };
 
-// What the user has found so far. The search only goes forward, so this is how Back finds its way.
 type Search = Choice & { clubIds: string[]; nextCursor: string | null };
 
 const menuKey = (chatId: number) => `telegram:filters:${chatId}`;
 const searchKey = (chatId: number) => `telegram:search:${chatId}`;
 
-// A club has one type, so "Games" replaces "Speaking clubs". The order stays the same, for the cache of the clubs.
 function change(chosen: Filter[], filter: Filter, on: boolean) {
     const [field] = Object.keys(FILTERS[filter]);
 
@@ -69,10 +66,9 @@ export class FindClubs {
             if (!await this.users.find(ctx.from.id)) return ctx.reply(texts.startFirst);
 
             await this.menu(ctx, { id: ctx.update.update_id, chosen: [] });
-            ctx.session = undefined; // the user has left an unfinished request
+            ctx.session = undefined;
         });
 
-        // Under a club: the filters that found it.
         chat.callbackQuery('find:menu', async (ctx) => {
             if (!await this.users.find(ctx.from.id)) return answerPress(ctx, texts.startFirst);
 
@@ -82,7 +78,6 @@ export class FindClubs {
             await answerPress(ctx);
         });
 
-        // "on" and "off" and not "switch": pressing twice does the same as pressing once.
         chat.callbackQuery(/^find:(on|off):(\d+):(\w+)$/, async (ctx, next) => {
             const [, action, id, filter] = ctx.match;
             const menu = await this.cache.read<Menu>(menuKey(ctx.chatId));
@@ -106,7 +101,7 @@ export class FindClubs {
 
                 if (!('chosen' in result)) return next();
 
-                const changed = { ...menu, interestIds: result.chosen.sort((a, b) => a - b) }; // one order, for the cache of the clubs
+                const changed = { ...menu, interestIds: result.chosen.sort((a, b) => a - b) };
 
                 await this.cache.save(menuKey(ctx.chatId), changed, SEARCH_SECONDS);
                 await this.askInterests(ctx, changed);
@@ -151,7 +146,6 @@ export class FindClubs {
             ctx.session = undefined;
         });
 
-        // The button names the club it belongs to, so pressing it twice opens the same club twice.
         chat.callbackQuery(/^club:(back|next):([\w-]+)$/, async (ctx, next) => {
             const user = await this.users.find(ctx.from.id);
             let search = await this.cache.read<Search>(searchKey(ctx.chatId));
@@ -214,7 +208,7 @@ export class FindClubs {
     private async find(ctx: BotContext, { chosen, interestIds, text }: Choice, userId: string) {
         const search = await this.more({ chosen, interestIds, text, clubIds: [], nextCursor: null }, userId);
 
-        await this.cache.save(searchKey(ctx.chatId!), search, SEARCH_SECONDS); // also with no clubs, for "Change filter"
+        await this.cache.save(searchKey(ctx.chatId!), search, SEARCH_SECONDS);
 
         if (search.clubIds.length) return this.show(ctx, search, 0, userId);
 
@@ -253,7 +247,6 @@ export class FindClubs {
         await showMessage(ctx, text, buttons);
     }
 
-    // Read again, not from the search: the club may have changed since then.
     private async describe(id: string, userId: string, botName: string): Promise<{ text: string; row?: InlineKeyboardButton[] }> {
         try {
             const club = await this.queries.execute(new FindClubQuery(id, userId));
