@@ -7,11 +7,12 @@ The code of the app is in the Git tag `app-final`. The server no longer has the 
 ## Still open
 
 - [ ] Decide about the [missing features](#missing-in-the-bot)
-- [ ] A public address with HTTPS for the live bot
-- [ ] Set `TELEGRAM_ALERT_CHAT_ID` and send a test alert, see the [runbook](runbook.md#alerts). Add a check from outside for when the whole computer is down
+- [ ] The bot runs on a server with HTTPS, see [put it on a server](deploy.md)
+- [ ] Set `TELEGRAM_ALERT_CHAT_ID` and send a test alert, see the [runbook](runbook.md#alerts)
 - [ ] Set `TELEGRAM_CONTACT`, and read `/privacy` once: is everything true for the live bot, also the hosting, backups and Sentry?
 - [ ] The [manual test](#manual-test) with the real Telegram
-- [ ] A database backup, and one test of restoring it
+- [ ] One [test of restoring a backup](deploy.md#6-test-the-backup), and a copy on another computer
+- [ ] A [check from outside](deploy.md#7-a-check-from-outside) for when the whole server is down
 
 ## Missing in the bot
 

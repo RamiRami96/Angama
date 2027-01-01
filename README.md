@@ -3,7 +3,7 @@
 Telegram bot for speaking clubs and social games (Mafia, Werewolf, board games).
 
 - **`server/`**: Nest.js, grammY, PostgreSQL (Prisma), Redis, RabbitMQ (optional).
-- **`docs/telegram/`**: [local development](docs/telegram/local-development.md), [runbook](docs/telegram/runbook.md) and [launch checklist](docs/telegram/launch.md).
+- **`docs/telegram/`**: [local development](docs/telegram/local-development.md), [put it on a server](docs/telegram/deploy.md), [runbook](docs/telegram/runbook.md) and [launch checklist](docs/telegram/launch.md).
 
 ## Server
 
@@ -23,7 +23,7 @@ pnpm start:dev
 
 To talk to the bot on your computer, follow [local development](docs/telegram/local-development.md).
 
-Or start everything in Docker (needs the file `server/.env`, it may be empty): `docker compose up --build`
+Or start everything in Docker (needs the file `server/.env`, it may be empty): `docker compose up --build`. It answers on `http://localhost:3000`, only on this computer. For a live bot, [put it on a server](docs/telegram/deploy.md)
 
 ### Optional settings
 
@@ -37,6 +37,7 @@ Or start everything in Docker (needs the file `server/.env`, it may be empty): `
 | `TELEGRAM_TIME_ZONE` | The bot shows all dates in this zone. Default `Asia/Almaty` |
 | `TELEGRAM_CONTACT` | Whom to ask about privacy, such as `@username` or an email address. Everybody can see it in `/privacy`. Left out if not set |
 | `TELEGRAM_ALERT_CHAT_ID` | Only in Docker: the bot sends alerts to this chat, see the [runbook](docs/telegram/runbook.md#alerts). Off by default |
+| `DOMAIN`, `COMPOSE_PROFILES=https` | Only in Docker: HTTPS for this domain |
 | `METRICS_PORT` | The worker serves its own `/metrics` on this port. Off by default |
 
 Do not expose `/metrics` or `METRICS_PORT` to the internet.

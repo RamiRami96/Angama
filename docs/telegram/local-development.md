@@ -60,7 +60,7 @@ When somebody applies, is approved or declined, a member leaves or is removed, o
 
 ## Real webhook
 
-Telegram needs a public HTTPS address. `server/nginx/docker.conf` has no HTTPS yet.
+Telegram needs a public HTTPS address, see [put it on a server](deploy.md).
 
 ```bash
 pnpm telegram set https://example.com   # updates go to https://example.com/telegram/webhook

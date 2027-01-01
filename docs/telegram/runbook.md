@@ -1,6 +1,6 @@
 # Telegram bot: runbook
 
-For whoever runs the live bot. All commands run in `server/` with Docker. For work on your own computer, see [local development](local-development.md).
+For whoever runs the live bot. All commands run in `server/` with Docker. For the first time, follow [put it on a server](deploy.md). For work on your own computer, see [local development](local-development.md).
 
 The settings are in `server/.env`. After a change, `docker compose restart` is **not enough**: it keeps the old values. Use `docker compose up -d server worker`.
 
@@ -15,7 +15,7 @@ The settings are in `server/.env`. After a change, `docker compose restart` is *
 
 ## Turn the bot on
 
-You need a public HTTPS address that leads to nginx. `nginx/docker.conf` has no HTTPS yet, so something in front of it must add it.
+You need a public HTTPS address. Caddy adds it when `DOMAIN` and `COMPOSE_PROFILES=https` are in `.env`, see [put it on a server](deploy.md).
 
 1. Set `TELEGRAM_BOT_ENABLED=true`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` in `.env`.
 2. Start the worker first. RabbitMQ drops messages for a queue that no worker has created yet.
@@ -66,21 +66,18 @@ The rest is only for versions before `ded610d`, with a restored backup:
 
 ## Back up the database
 
-Do this before every update that has a new folder in `prisma/migrations`. `docker compose up` runs new migrations by itself.
+The service `backup` saves the database every 24 hours to `server/backups` and deletes files older than 14 days. They hold names, Telegram IDs and messages, so keep them private.
 
-1. Save the database to a file. It holds names, Telegram IDs and messages, so keep it private and not only on this computer.
-   ```bash
-   docker compose exec -T db pg_dump -U angama -Fc angama > angama.dump
-   ```
-2. Test it: restore it into a second database and compare the numbers.
-   ```bash
-   docker compose exec db createdb -U angama angama_check
-   docker compose exec -T db pg_restore -U angama -d angama_check --exit-on-error < angama.dump
-   for name in angama angama_check; do
-     docker compose exec db psql -U angama -d $name -c 'SELECT (SELECT count(*) FROM "User") AS users, (SELECT count(*) FROM "Club") AS clubs, (SELECT count(*) FROM "Application") AS requests'
-   done
-   docker compose exec db dropdb -U angama angama_check
-   ```
+```bash
+docker compose exec backup sh /backup.sh now    # one more, before every update
+docker compose exec backup sh /backup.sh test   # restores the newest into a second database and compares the numbers
+```
+
+**They are on the same computer as the database.** Copy the newest one to your own computer regularly:
+
+```bash
+ssh user@bot.example.com 'cd Angama/server && docker compose exec -T backup sh /backup.sh latest' > angama.dump
+```
 
 If a migration stops with an error, it changes nothing, but the next start refuses to go on (`P3009`). Remove the reason, for example `lock timeout` means that something else held a table for over 5 seconds. Then allow it again with the name from the error:
 
@@ -89,13 +86,13 @@ docker compose run --rm migrate pnpm exec prisma migrate resolve --rolled-back <
 docker compose up -d --build
 ```
 
-To go back to the backup, **everything after it is lost**. The broken database is kept as `angama_old`:
+To go back to a backup, **everything after it is lost**. Choose a file with `ls backups`. The broken database is kept as `angama_old`:
 
 ```bash
 docker compose stop nginx server worker
 docker compose exec db psql -U angama -d postgres -c 'ALTER DATABASE angama RENAME TO angama_old'
 docker compose exec db createdb -U angama angama
-docker compose exec -T db pg_restore -U angama -d angama --exit-on-error < angama.dump
+docker compose exec backup pg_restore -d angama --exit-on-error /backups/<file>
 git checkout <the version from the time of the backup>
 docker compose up -d --build
 ```
@@ -118,7 +115,7 @@ docker compose run --rm server node scripts/telegram.mjs info
 | 404 | The bot is off, or the address is wrong |
 | 500 | The update failed: look at the server logs |
 | 502, 503 or a timeout | nginx or the servers do not answer, or one chat is very busy |
-| An SSL error | The certificate is wrong or has ended |
+| An SSL error | The certificate is wrong or has ended: `docker compose logs caddy` |
 
 ## Change the token
 
@@ -142,7 +139,7 @@ Between steps 2 and 3 the servers refuse updates with 401. Nothing is lost: Tele
 1. `docker compose ps`: are `server`, `worker`, `redis` and `nginx` up?
 2. Run `info`, see [Check the webhook](#check-the-webhook).
 3. Look at the logs: `docker compose logs --since 10m server | grep -i "update\|error"`
-   - No lines about updates: they do not arrive. The problem is the address, HTTPS, nginx or the webhook.
+   - No lines about updates: they do not arrive. The problem is the address, Caddy, nginx or the webhook.
    - `Update … failed`: the error is next to it.
    - `Update … done`: the bot answered. Maybe the user has blocked it.
 4. Does the bot answer, but nobody hears about new requests? Then it is the worker: `docker compose logs --since 10m worker`
@@ -181,6 +178,7 @@ If nothing arrives, look at `docker compose logs alertmanager`. Without a chat I
 | `BotQueueLong` | Is the worker up? After many messages at once, Telegram can ask it to wait. The log then says "Telegram asks to wait" |
 | `WorkerDown` | `docker compose up -d worker`. Nothing is lost: messages wait in the database or in RabbitMQ |
 | `OutboxStuck` | The worker does not reach RabbitMQ. Check both |
+| `BackupFailed` | `docker compose logs backup`. Often the disk is full: `df -h`. It tries again every 10 minutes. Comes straight from `backup`, so it is not on the Prometheus page |
 | `DeadLetters` | Messages failed 3 times. The error is in Sentry and the worker logs. Remove the reason, then send them again as below |
 
 Send dead messages again:
@@ -197,4 +195,6 @@ RabbitMQ in `docker-compose.yml` has no volume. If its container is removed, the
 
 On 2026-12-31, with three servers, the worker, PostgreSQL, Redis, RabbitMQ and a fake Telegram: off and on, going back to MR 8 (`e754ad4`) and to the version before the bot (`dd1a509`), a replay of dead messages, a new token and a new secret.
 
-**Not tested:** the Docker commands on this page, HTTPS and the real Telegram.
+On 2027-01-01, without Docker: the steps of the `Dockerfile`, the finished build behind Caddy with a certificate for localhost, `backup.sh` with a restore, and the alerts through Alertmanager.
+
+**Not tested:** the Docker commands on this page, a certificate from Let's Encrypt and the real Telegram.

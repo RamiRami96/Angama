@@ -89,12 +89,46 @@ services:
     image: nginx:1.31-alpine
     restart: unless-stopped
     ports:
-      - '3000:80'
+      - '127.0.0.1:3000:80' # only from this computer: from outside, use HTTPS
     volumes:
       - ./nginx/docker.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/proxy.conf:/etc/nginx/proxy.conf:ro
     depends_on:
       server:
+        condition: service_healthy
+
+  # HTTPS for the live bot. Set DOMAIN and COMPOSE_PROFILES=https in .env.
+  caddy:
+    image: caddy:2.11-alpine
+    profiles: [https]
+    restart: unless-stopped
+    ports:
+      - '80:80' # Let's Encrypt checks the domain here
+      - '443:443'
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data # the certificate
+    depends_on:
+      - nginx
+
+  # A backup every 24 hours in ./backups. It is on the same computer, so copy it somewhere else too.
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: angama
+      PGPASSWORD: angama
+      PGDATABASE: angama
+      ALERTMANAGER_URL: http://alertmanager:9093
+    volumes:
+      - ./postgres/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+    entrypoint: ['sh', '/backup.sh']
+    depends_on:
+      db:
         condition: service_healthy
 
   # Only from this computer: it has no password
@@ -179,3 +213,4 @@ volumes:
   pgreplica:
   grafana:
   alertmanager:
+  caddy:
