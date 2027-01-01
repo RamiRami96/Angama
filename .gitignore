@@ -40,18 +40,12 @@ coverage/
 .temp
 .tmp
 
-# client (Expo / React Native)
-client/.expo/
-client/expo-env.d.ts
-client/ios/
-client/android/
-client/.metro-health-check*
+# keys and certificates
 *.jks
 *.p8
 *.p12
 *.key
 *.pem
-*.mobileprovision
 
 # server (NestJS / Prisma)
 server/src/generated/prisma

@@ -1,9 +1,9 @@
 # äñgämä
 
-Mobile app for speaking clubs and social games (Mafia, Werewolf, board games).
+Telegram bot for speaking clubs and social games (Mafia, Werewolf, board games).
 
-- **`client/`**: React Native, Expo, NativeWind, TanStack Query. Feature-Sliced Design.
-- **`server/`**: Nest.js, PostgreSQL (Prisma), Redis, RabbitMQ (optional).
+- **`server/`**: Nest.js, grammY, PostgreSQL (Prisma), Redis, RabbitMQ (optional).
+- **`docs/telegram/`**: [local development](docs/telegram/local-development.md), [runbook](docs/telegram/runbook.md) and [launch checklist](docs/telegram/launch.md).
 
 ## Server
 
@@ -21,6 +21,8 @@ pnpm exec prisma generate --config prisma7.config.ts
 pnpm exec prisma migrate deploy --config prisma7.config.ts
 pnpm start:dev
 ```
+
+To talk to the bot on your computer, follow [local development](docs/telegram/local-development.md).
 
 API docs: http://localhost:3000/docs
 
@@ -44,21 +46,9 @@ Or start everything in Docker (needs `JWT_SECRET` in `server/.env`): `docker com
 
 Do not expose `/metrics` or `METRICS_PORT` to the internet.
 
-## Client
-
-```bash
-cd client
-npm install
-cp .env.example .env
-npx expo start      # press i for the iOS simulator
-```
-
-To run without the server, set `EXPO_PUBLIC_USE_MOCKS=true` in `client/.env` and log in as `aidar@example.com` or `mira@example.com` (organizer), password `password123`.
-
 ## Tests
 
 ```bash
-(cd client && npm test && npm run typecheck)
 (cd server && pnpm test && pnpm lint)
 (cd server && pnpm test:e2e)      # needs PostgreSQL, Redis and RabbitMQ; uses a separate database, angama_test
 ```

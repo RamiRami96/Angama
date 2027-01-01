@@ -2,6 +2,8 @@
 
 What the code does today, checked at commit `dd1a509` on 2026-12-29. Paths start at the repository root.
 
+This page describes the project before the bot and is not kept up to date. The mobile app was removed later: files in `client/` are in the Git tag `app-final`.
+
 "Tested" means the behaviour was also seen on a running server with an empty test database, not only read in the code.
 
 ## 1. Main findings

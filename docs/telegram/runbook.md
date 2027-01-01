@@ -34,7 +34,7 @@ You need a public HTTPS address that leads to nginx. `nginx/docker.conf` has no 
 1. Set `TELEGRAM_BOT_ENABLED=false` in `.env`.
 2. `docker compose up -d server worker`
 
-The webhook then answers 404 and the bot sends nothing. The app and its API go on as before.
+The webhook then answers 404 and the bot sends nothing. The API goes on as before, but people have no other way in.
 
 - Telegram keeps new updates for up to 24 hours and tries again. If you turn the bot on within that time, it answers them.
 - Messages that were already in the queue wait there and are sent when the bot is on again. To throw them away:
@@ -53,7 +53,7 @@ docker compose up -d --build
 ```
 
 - **Leave the database as it is.** Older versions work with it, also those from before the bot. Their migration step has nothing to do.
-- **Before the bot (`dd1a509` and older):** the webhook answers 404. People who signed up in Telegram cannot log in to the app, because they have no password. Their clubs stay visible.
+- **Before the bot (`dd1a509` and older):** the webhook answers 404. People who signed up in Telegram cannot log in to the app, because they have no password. Their clubs stay visible. Without the bot, people need the app, which is in the tag `app-final`.
 - **Before reminders (`b0ec7b0` and older):** reminders that were already queued fail 3 times and wait in `telegram.dead`. Other messages are still sent.
 - **Unfinished questions** are lost if the older version does not know them. The bot answers "Sorry, I do not understand that".
 

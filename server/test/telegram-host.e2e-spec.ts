@@ -200,7 +200,7 @@ describe('Telegram host a club (e2e)', () => {
   it('refuses a second club, before the questions and at the end', async () => {
     await fillIn('Second');
     const publish = data(texts.publish);
-    await hostClub(userId, 'First'); // for example, in the app
+    await hostClub(userId, 'First'); // for example, through the API
     await press(publish);
 
     expect(shown()).toContain(texts.alreadyHosting);

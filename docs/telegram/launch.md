@@ -1,6 +1,8 @@
 # Telegram bot: ready for the launch?
 
-The bot will replace the app. This page compares them and lists what to check before the app is removed (MR 12).
+The bot has replaced the mobile app. This page compares them and lists what to check before the launch.
+
+The code of the app is in the Git tag `app-final`. To get it back: `git checkout app-final -- client`
 
 ## Still open
 
@@ -21,7 +23,7 @@ The bot will replace the app. This page compares them and lists what to check be
 | Notification list with unread marks | Low: the chat itself is the list | Leave out |
 | Declined requests and finished clubs in your lists | Low: the bot sends a message about a decline | Leave out |
 
-**Accounts do not move.** Somebody who uses both the app and the bot has two accounts, and nothing connects them. This is fine only while there are no real users in the app.
+**Accounts do not move.** Somebody who uses both the app and the bot has two accounts, and nothing connects them. There were no real users in the app when it was removed.
 
 ## The same in both
 
